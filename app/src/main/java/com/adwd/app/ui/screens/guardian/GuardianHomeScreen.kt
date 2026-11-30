@@ -48,7 +48,7 @@ internal fun GuardianScaffold(tab: GuardianTab, onTab: (GuardianTab) -> Unit, co
 
 /**
  * 05 보호자 홈(지도).
- * @param mapContent 지도 자리. 앱에서는 모의데이터 좌표로 그린 [com.adwd.app.ui.components.TrajectoryMap]을 넣는다.
+ * @param mapContent 지도 자리. 앱에서는 모의데이터 좌표로 그린 [com.adwd.app.ui.components.MapPanel]을 넣는다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

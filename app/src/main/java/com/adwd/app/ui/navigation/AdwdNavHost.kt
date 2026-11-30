@@ -12,8 +12,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.adwd.app.sim.currentOuting
 import com.adwd.app.ui.components.GuardianTab
-import com.adwd.app.ui.components.TrajectoryMap
+import com.adwd.app.ui.components.MapPanel
+import com.adwd.app.ui.components.MapPanelMode
 import com.adwd.app.ui.model.AlertLevel
 import com.adwd.app.ui.model.FakeData
 import com.adwd.app.ui.screens.demo.SimControlScreen
@@ -129,7 +131,10 @@ fun AdwdNavHost(
                 onTab = ::onTab,
                 onOpenDemo = { nav.navigate(Routes.SIM) },
                 mapContent = {
-                    TrajectoryMap(state.track, state.current, Modifier.fillMaxSize(), accent = state.level.color)
+                    MapPanel(
+                        MapPanelMode.HOME, state.track, Modifier.fillMaxSize(),
+                        current = state.current, usualRoutes = state.usualRoutes, accent = state.level.color,
+                    )
                 },
             )
         }
@@ -150,6 +155,12 @@ fun AdwdNavHost(
                 onBack = { nav.popBackStack() },
                 onMissingReport = { nav.navigate(Routes.G_MISSING) },
                 onDismiss = { vm.dismissAlert(); nav.popBackStack() },
+                mapContent = { accent ->
+                    MapPanel(
+                        MapPanelMode.DEVIATION, currentOuting(state.track), Modifier.fillMaxSize(),
+                        current = state.current, usualRoutes = state.usualRoutes, accent = accent,
+                    )
+                },
             )
         }
         composable(Routes.G_MISSING) {
@@ -164,7 +175,7 @@ fun AdwdNavHost(
                 lastSeenPlace = cur?.let { coordLabel(it.x, it.y) + " (모의 좌표)" } ?: "위치 기록 없음",
                 recent = recent,
                 mapContent = {
-                    TrajectoryMap(state.track.takeLast(60), cur, Modifier.fillMaxSize(), accent = AlertLevel.EMERGENCY.color, pathColor = AlertLevel.EMERGENCY.color)
+                    MapPanel(MapPanelMode.LAST_SEEN, currentOuting(state.track), Modifier.fillMaxSize(), current = cur)
                 },
             )
         }
