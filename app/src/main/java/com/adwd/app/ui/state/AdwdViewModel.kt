@@ -1,11 +1,14 @@
 package com.adwd.app.ui.state
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.adwd.app.engine.AlertCallback
-import com.adwd.app.engine.TrackPoint
 import com.adwd.app.engine.WanderEngine
+import com.adwd.app.sim.HOME_RADIUS_M
+import com.adwd.app.sim.MockDataRepository
+import com.adwd.app.sim.TrackPoint
 import com.adwd.app.ui.model.AlertLevel
 import com.adwd.app.ui.model.Place
 import com.adwd.app.ui.model.SamplePlaces
@@ -19,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * 화면이 경보를 받는 입구 (Observer 구독자 쪽).
@@ -34,21 +38,19 @@ enum class UserRole { GUARDIAN, ELDER }
 enum class SimSpeed(val label: String, val pointsPerSec: Int) { X1("1x", 1), X10("10x", 10), X60("60x", 60) }
 
 /**
- * 데모 시나리오. file = assets(레포의 data/ 폴더)의 CSV.
- * TODO(코드A 금진): 이상 시나리오 3종 CSV를 data/ 에 이 이름으로 넣으면 바로 재생된다.
- * 파일이 아직 없으면 샘플 1일치로 대신 재생한다.
+ * 데모 시나리오. file = assets(레포의 data/ 폴더) 안의 CSV 경로. 시나리오 설명은 data/README.md
+ * 파일을 못 읽으면 샘플 1일치로 대신 재생한다.
  */
 enum class SimScenario(val label: String, val file: String) {
-    NORMAL_WALK("정상 산책(먼 길)", "sample_day_2026-11-24.csv"),
-    ROUTE_DEVIATION("경로 이탈", "scenario_route_deviation.csv"),
-    NIGHT_OUTING("심야 외출", "scenario_night_outing.csv"),
-    REPEATED_AREA("같은 구역 반복", "scenario_repeated_area.csv"),
+    NORMAL_WALK("정상 산책(먼 길)", "scenario/normal_long_walk_2026-10-31.csv"),
+    ROUTE_DEVIATION("경로 이탈", "scenario/route_deviation_2026-10-31.csv"),
+    NIGHT_OUTING("심야 외출", "scenario/night_outing_2026-10-31.csv"),
+    REPEATED_AREA("같은 구역 반복", "scenario/repetitive_loop_2026-10-31.csv"),
 }
 
-const val FALLBACK_DATA_FILE = "sample_day_2026-11-24.csv"
+const val FALLBACK_DATA_FILE = "sample/2026-11-24.csv"
 
-/** 집 반경(m). 엔진 thresholds::kHomeRadiusM 와 같은 값 */
-private const val HOME_RADIUS_M = 50.0
+private const val TAG = "AdwdViewModel"
 
 data class AdwdUiState(
     val role: UserRole = UserRole.GUARDIAN,
@@ -64,6 +66,8 @@ data class AdwdUiState(
     // 지도 패널: 오늘 지나온 위치 + 현재 위치 (모의데이터 좌표, m, 집 = 0,0)
     val track: List<TrackPoint> = emptyList(),
     val current: TrackPoint? = null,
+    /** 지도에 깔아 둘 평소 동선 (data/normal 정상 생활의 외출들). 엔진 학습과는 별개 */
+    val usualRoutes: List<List<TrackPoint>> = emptyList(),
     /** 데모 패널 판단 로그 (최근 것이 위). 숫자 = 경보 단계 */
     val log: List<Pair<String, Int>> = emptyList(),
     /** "C++ 엔진 · 콜드 스타트" 같은 연결 상태 표시 */
@@ -96,8 +100,28 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
     private var index = 0
     private var playJob: Job? = null
 
+    private val mockData = MockDataRepository(app.assets)
+
     init {
+        loadUsualRoutes()
         loadScenario(_state.value.scenario)
+    }
+
+    private fun loadUsualRoutes() {
+        viewModelScope.launch {
+            val routes = withContext(Dispatchers.IO) {
+                try {
+                    mockData.usualRoutes()
+                } catch (e: IOException) {
+                    Log.e(TAG, "평소 동선(data/normal)을 못 읽음", e)
+                    emptyList()
+                } catch (e: IllegalArgumentException) {
+                    Log.e(TAG, "평소 동선 CSV 형식 오류", e)
+                    emptyList()
+                }
+            }
+            _state.update { it.copy(usualRoutes = routes) }
+        }
     }
 
     override fun onAlertChanged(level: AlertLevel, reason: String) {
@@ -146,9 +170,12 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
         playJob?.cancel()
         viewModelScope.launch {
             val (loaded, fallback) = withContext(Dispatchers.IO) {
-                val assets = getApplication<Application>().assets
-                val file = if (assets.list("")?.contains(s.file) == true) s.file else FALLBACK_DATA_FILE
-                TrackPoint.parseCsv(assets.open(file).bufferedReader().use { it.readText() }) to (file != s.file)
+                try {
+                    mockData.readDay(s.file) to false
+                } catch (e: IOException) {
+                    Log.w(TAG, "시나리오 파일 없음: ${s.file} → 샘플로 대신 재생", e)
+                    mockData.readDay(FALLBACK_DATA_FILE) to true
+                }
             }
             synchronized(this@AdwdViewModel) {
                 engine?.close()

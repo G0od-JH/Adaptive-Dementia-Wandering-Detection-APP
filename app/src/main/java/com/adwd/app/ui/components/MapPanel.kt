@@ -23,14 +23,15 @@ import androidx.compose.ui.unit.sp
 import com.adwd.app.sim.Landmark
 import com.adwd.app.sim.MockLandmarks
 import com.adwd.app.sim.TrackPoint
+import com.adwd.app.sim.splitOutings
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.Pretendard
 import kotlin.math.max
 import kotlin.math.min
 
-/** 지도 패널을 쓰는 화면. MockMap의 MapVariant와 같은 3가지 */
+/** 지도 패널을 쓰는 화면 3가지 */
 enum class MapPanelMode {
-    /** 05 보호자 홈: 학습된 동선 + 지금 외출 경로 + 현재 위치 */
+    /** 05 보호자 홈: 평소 동선 + 오늘 외출 경로 + 현재 위치 */
     HOME,
     /** 06 경보 상세: 평소 동선 + 벗어난 경로(경보 색 점선) */
     DEVIATION,
@@ -42,18 +43,21 @@ enum class MapPanelMode {
  * 지도 패널: 모의 좌표 위에 점·경로를 그린다 (코드A · 금진).
  *
  * 좌표는 모의데이터와 같은 m 단위 격자(원점 = 집). 보여줄 범위는 그릴 내용에 맞춰 자동으로 정한다.
+ * 경로는 집 반경(50m) 밖에 있던 구간만 외출별로 끊어서 그린다 (엔진도 집에 오면 외출 기록을 초기화).
  *
- * @param track 지금 외출의 이동 기록. 마지막 점이 현재(마지막 확인) 위치
- * @param usualRoutes 학습된 평소 동선 (외출 여러 개). 자주 다닌 길일수록 진하게 겹쳐 보인다
- * @param accent DEVIATION 모드에서 벗어난 경로 색 (보통 경보 단계 색)
+ * @param track 재생 중인 위치 기록. 앱에서는 ViewModel의 state.track(엔진에 넣은 점과 같음)을 넣는다
+ * @param current 현재(마지막 확인) 위치. 없으면 점을 안 그린다
+ * @param usualRoutes 평소 동선 (정상 생활 기록의 외출들). 자주 다닌 길일수록 진하게 겹쳐 보인다
+ * @param accent HOME: 현재 위치 점 색 / DEVIATION: 벗어난 경로와 현재 위치 색 (보통 경보 단계 색)
  */
 @Composable
 fun MapPanel(
     mode: MapPanelMode,
     track: List<TrackPoint>,
     modifier: Modifier = Modifier,
+    current: TrackPoint? = track.lastOrNull(),
     usualRoutes: List<List<TrackPoint>> = emptyList(),
-    accent: Color = AdwdColors.Level2,
+    accent: Color = AdwdColors.Purple,
     landmarks: List<Landmark> = MockLandmarks.all,
 ) {
     val measurer = rememberTextMeasurer()
@@ -70,6 +74,7 @@ fun MapPanel(
         fun include(x: Double, y: Double) { xs += x; ys += y }
         include(0.0, 0.0)
         track.forEach { include(it.x, it.y) }
+        current?.let { include(it.x, it.y) }
         if (showUsual) usualRoutes.forEach { r -> r.forEach { include(it.x, it.y) } }
         if (showLandmarks) landmarks.forEach { include(it.x, it.y) }
         val view = MapViewport.fit(
@@ -94,15 +99,17 @@ fun MapPanel(
             usualRoutes.forEach { r -> drawPath(pathOf(view, r), AdwdColors.Teal.copy(alpha = 0.22f), style = usualStroke) }
         }
 
-        // 4) 지금 외출 경로
-        if (track.size >= 2) {
+        // 4) 외출 경로 (외출마다 따로)
+        val outings = splitOutings(track).filter { it.size >= 2 }
+        if (outings.isNotEmpty()) {
             val (color, width, dashed) = when (mode) {
                 MapPanelMode.HOME -> Triple(AdwdColors.Purple, 3.dp.toPx(), false)
                 MapPanelMode.DEVIATION -> Triple(accent, 4.dp.toPx(), true)
                 MapPanelMode.LAST_SEEN -> Triple(AdwdColors.Level3, 3.dp.toPx(), true)
             }
             val effect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())) else null
-            drawPath(pathOf(view, track), color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect))
+            val style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = effect)
+            outings.forEach { drawPath(pathOf(view, it), color, style = style) }
         }
 
         // 5) 장소 이름
@@ -119,10 +126,10 @@ fun MapPanel(
         homeMarker(Offset(view.sx(0.0), view.sy(0.0)))
 
         // 7) 현재(마지막 확인) 위치
-        track.lastOrNull()?.let { p ->
+        current?.let { p ->
             val o = Offset(view.sx(p.x), view.sy(p.y))
             val dot = when (mode) {
-                MapPanelMode.HOME -> AdwdColors.Purple
+                MapPanelMode.HOME -> accent
                 MapPanelMode.DEVIATION -> accent
                 MapPanelMode.LAST_SEEN -> AdwdColors.Level3
             }

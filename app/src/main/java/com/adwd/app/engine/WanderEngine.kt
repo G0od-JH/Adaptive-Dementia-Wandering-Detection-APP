@@ -1,5 +1,7 @@
 package com.adwd.app.engine
 
+import com.adwd.app.sim.TrackPoint
+
 /**
  * C++ 판단 엔진(wander::AlertEngine)의 Kotlin 창구. 실제 판단은 전부 C++ 쪽에서 한다.
  * 연결 코드: app/src/main/cpp/wander_jni.cpp
@@ -17,7 +19,7 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
     /** 위치 1개 넣고 현재 단계(0~3)를 받는다. 단계가 바뀌면 콜백이 먼저 불린다. */
     fun update(point: TrackPoint): Int {
         check(handle != 0L) { "이미 닫힌 엔진" }
-        return nativeUpdate(handle, point.raw)
+        return nativeUpdate(handle, point.toCsvLine())
     }
 
     /** 마지막 update()에서 이상으로 판단된 규칙들의 이유 문장 */

@@ -6,7 +6,7 @@ import kotlin.math.hypot
  * 모의데이터 CSV 한 줄 = 위치 1개 (코드A · 금진).
  *
  * 좌표는 m 단위 격자, 원점(0, 0) = 어르신 집, x = 동쪽(+), y = 북쪽(+).
- * 포맷 자세한 설명은 저장소 루트의 `data/FORMAT.md`.
+ * 포맷 자세한 설명은 저장소 루트의 `data/README.md`.
  */
 data class TrackPoint(
     /** "2026-10-31T07:05:00" */
@@ -21,6 +21,9 @@ data class TrackPoint(
     val hhmm: String get() = time.substring(11, 16)
 
     val distanceFromHome: Double get() = hypot(x, y)
+
+    /** C++ 엔진(LocationPoint::fromCsv)에 넘기는 CSV 한 줄: "시각,x,y" */
+    fun toCsvLine(): String = "$time,$x,$y"
 }
 
 object MockTrackParser {
@@ -66,20 +69,15 @@ fun splitOutings(day: List<TrackPoint>, homeRadiusM: Double = HOME_RADIUS_M): Li
     return outings
 }
 
-/** 외출 중 시각 [minuteOfDay]까지 지나온 부분. 그 시각이 외출 범위 밖이면 외출 전체. */
-fun List<TrackPoint>.until(minuteOfDay: Int?): List<TrackPoint> {
-    if (minuteOfDay == null || isEmpty()) return this
-    if (minuteOfDay < first().minuteOfDay || minuteOfDay > last().minuteOfDay) return this
-    return takeWhile { it.minuteOfDay <= minuteOfDay }
+/**
+ * 지금 진행 중인 외출: 마지막으로 집을 나선 뒤의 점들 (집 안쪽 출발점 1개 포함).
+ * 지금 집 반경 안이면 빈 목록. C++ 엔진도 집 반경에 들어오면 외출 기록을 초기화한다.
+ */
+fun currentOuting(track: List<TrackPoint>, homeRadiusM: Double = HOME_RADIUS_M): List<TrackPoint> {
+    if (track.isEmpty() || track.last().distanceFromHome <= homeRadiusM) return emptyList()
+    val lastHome = track.indexOfLast { it.distanceFromHome <= homeRadiusM }
+    return track.subList(maxOf(0, lastHome), track.size).toList()
 }
 
-/** "14:32" → 872. 형식이 틀리면 null */
-fun parseHhmm(hhmm: String): Int? {
-    val parts = hhmm.split(':')
-    if (parts.size != 2) return null
-    val h = parts[0].toIntOrNull() ?: return null
-    val m = parts[1].toIntOrNull() ?: return null
-    return if (h in 0..23 && m in 0..59) h * 60 + m else null
-}
-
+/** 집 반경(m). C++ `thresholds::kHomeRadiusM`과 같은 값 */
 const val HOME_RADIUS_M = 50.0

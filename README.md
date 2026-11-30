@@ -1,6 +1,6 @@
 # ADWD · Adaptive Dementia Wandering Detection
 
-평소 동선과 시간대를 학습해서, 벗어날 때만 단계별(0 정상 / 1 주의 / 2 경고 / 3 위험)로 알리는 치매 배회 감지 앱.
+평소 동선과 시간대를 학습해서, 벗어날 때만 단계별(0 정상 / 1 주의 / 2 경고 / 3 긴급)로 알리는 치매 배회 감지 앱.
 객체지향프로그래밍 4차 팀 프로젝트.
 
 ## 실행 방법
@@ -31,15 +31,15 @@
 판단은 전부 레포 루트의 C++ 엔진(`src/`, 민규·건영)이 하고, 앱은 결과만 받아서 화면에 보여줍니다. 엔진 코드는 앱 때문에 바꾸지 않습니다.
 
 ```
-data/*.csv (금진 모의데이터)
+data/scenario/*.csv (금진 모의데이터, 설명은 data/README.md)
   → AdwdViewModel: 1줄씩 재생 (데모 패널의 1x/10x/60x)
   → WanderEngine.kt → JNI(app/src/main/cpp/wander_jni.cpp) → wander::AlertEngine::update()
   → 단계가 바뀌면 C++ AlertListener(Observer) → Kotlin AlertCallback → 화면 단계 전환
 ```
 
 - 앱 빌드 때 `app/src/main/cpp/CMakeLists.txt`가 루트 `src/`의 엔진 소스를 그대로 같이 컴파일합니다. 엔진에 `.cpp`를 새로 추가해도 앱 쪽은 고칠 필요 없습니다.
-- `data/` 폴더의 CSV는 앱 assets로 그대로 들어갑니다. 데모 시나리오 파일 이름은 `ui/state/AdwdViewModel.kt`의 `SimScenario` 참고 (없으면 샘플 1일치로 대신 재생).
-- 보호자 홈 지도는 이 좌표(m, 집 = 0,0, 위쪽 = 북쪽)로 그립니다 (`components/TrajectoryMap.kt`).
+- `data/` 폴더는 앱 assets로 그대로 들어갑니다 (`app/build.gradle.kts`). 데모 시나리오 경로는 `ui/state/AdwdViewModel.kt`의 `SimScenario` (`scenario/...csv`)이고, 파일을 못 읽으면 `sample/2026-11-24.csv`로 대신 재생합니다. 폴더 구조와 시나리오별 경보 시각은 `data/README.md`.
+- 지도는 이 좌표(m, 집 = 0,0, 위쪽 = 북쪽)로 그립니다 (`components/MapPanel.kt`). 경로는 엔진에 넣은 것과 같은 `state.track`, 바탕의 평소 동선은 `data/normal/` 정상 생활 기록.
 - 3단계 긴급의 "괜찮아요"(보호자) → `AlertEngine::resolve()`.
 - 규칙(`src/rule/*.cpp`)이 아직 TODO면 엔진은 항상 정상(0)을 돌려줍니다. 규칙이 채워지면 앱은 그대로 두고 경보가 뜹니다.
 
@@ -74,7 +74,7 @@ app/src/main/java/com/adwd/app/
 | 코드B 판단 이유 | `model/FakeData.kt` `alertDetails` | 기록 id별 판단 이유·시간순 기록을 엔진 결과로 바꾸기 |
 | 코드B 처음 30일 기준 | `model/Place.kt`, `AdwdViewModel.places` | 보호자가 넣은 집·자주 가는 장소를 콜드 스타트 판단에 쓰기 |
 | 민규 장소 모델 | `model/Place.kt` | 확정된 Place 모델로 바꾸고 저장하기 |
-| 코드A 모의데이터 | `data/` | 정상 여러 날 + 이상 시나리오 3종 CSV 넣기 (`SimScenario`의 파일 이름) |
+| 코드A 모의데이터 | `data/` | **완료.** 정상 30일 + 시나리오 4종 (`data/README.md`). 같은 구역 반복은 앱이 정상 30일로 학습해야 경보가 뜸 |
 | 코드A 실종 신고 정보 | `screens/guardian/MissingReportScreen.kt` | 지금은 재생 중인 경로로 채움. MissingReportGenerator가 생기면 교체 |
 | 코드A 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | 기기 시각 대신 시뮬레이션 시각 |
 | 코드A 길 안내 | `screens/elder/ElderGuideScreen.kt` | `GuideStep`(방향, 남은 거리, 힌트) 넣기 |

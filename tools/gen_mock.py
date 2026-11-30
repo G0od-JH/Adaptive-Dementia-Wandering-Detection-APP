@@ -2,7 +2,7 @@
 """
 치매 배회 감지 앱 - 모의 위치 데이터 생성기 (코드A)
 
-CSV 포맷 (data/FORMAT.md 참고)
+CSV 포맷 (data/README.md 참고)
   - 첫 줄 헤더: time,x,y
   - time : YYYY-MM-DDTHH:MM:SS (시간대 없음, 시뮬레이션 현지 시각)
   - x, y : 미터 단위 격자 좌표, 원점(0,0) = 집, x = 동쪽(+), y = 북쪽(+), 소수점 1자리
@@ -132,15 +132,16 @@ def scenario_night_outing(date, rng):
 
 
 def scenario_repetitive_loop(date, rng):
-    """같은 구역 반복: 공원 근처 한 블록(100m x 100m)을 60분 넘게 빙빙 돎"""
+    """같은 구역 반복: 공원 옆 한 블록(100m x 100m)을 10바퀴(약 80분) 빙빙 돎
+    - 평소 외출 시간대(10시)에 평소 가는 공원으로 출발 → 시간대·경로 규칙에는 안 걸리고 반복 배회 규칙만 걸리게"""
     d = Day(date, rng)
     go = walk(street_path(HOME, PARK))
     block = [PARK, (PARK[0] + 100, PARK[1]), (PARK[0] + 100, PARK[1] + 100), (PARK[0], PARK[1] + 100), PARK]
     loops = []
-    for _ in range(18):  # 한 바퀴 400m = 8분, 18바퀴 ≈ 144분
+    for _ in range(10):  # 한 바퀴 400m = 8분
         loops += walk(block)
     back = walk(street_path(PARK, HOME))
-    d.outing((14, 0), go + loops + back)
+    d.outing((10, 5), go + loops + back)
     return d
 
 
