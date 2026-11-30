@@ -12,7 +12,7 @@
 namespace wander {
 
 // 어떤 규칙 묶음으로 판단할지 (Strategy 패턴, 추상 클래스).
-// - ColdStartStrategy     : 학습 데이터 부족 -> 집 반경 + 심야
+// - ColdStartStrategy     : 학습 데이터 부족 -> 집 반경 + 심야 + 반복 배회
 // - LearnedPatternStrategy: 학습 완료 -> 경로 이탈·시간대·반복·긴 외출
 // 전환 기준: PatternProfile::isReliable()  (AlertEngine::setProfile에서 자동 전환)
 class DetectionStrategy {

@@ -72,6 +72,15 @@ void testUnusualTime() {
     // 학습 프로필: 9~17시만 평소 -> 아침 7시는 이상
     Trajectory early({LocationPoint(at(7, 0), 100, 0)});
     assert(rule.evaluate(early, learnedEastRoute()).abnormal);
+
+    // 16시(평소 마지막 시간대)에 나가서 17시 넘어 귀가 중 -> 1시간 여유라 정상
+    Trajectory spill({LocationPoint(at(16, 40), 100, 0), LocationPoint(at(17, 20), 100, 0)});
+    assert(!rule.evaluate(spill, learnedEastRoute()).abnormal);
+
+    // 18시가 넘도록 안 돌아옴 -> 이상
+    Trajectory tooLate({LocationPoint(at(16, 40), 100, 0), LocationPoint(at(18, 5), 100, 0)});
+    r = rule.evaluate(tooLate, learnedEastRoute());
+    assert(r.abnormal && r.reason.find("18시까지") != std::string::npos);
 }
 
 void testRouteDeviation() {

@@ -95,9 +95,30 @@ void testKnownPlacesSurviveSetProfile() {
     assert(engine.level() == AlertLevel::Normal && engine.profile().knownPlaces().size() == 1);
 }
 
+// 콜드 스타트(학습 전)에서도 같은 블록을 빙빙 돌면 주의 -> 경고 -> 긴급
+void testColdStartCatchesLoop() {
+    AlertEngine engine(PatternProfile::coldStart());
+    Recorder rec;
+    engine.addListener(&rec);
+    const double block[4][2] = {{400, 250}, {500, 250}, {500, 350}, {400, 350}};
+    int minute = 0;
+    for (int lap = 0; lap < 10; ++lap) {
+        for (const auto& corner : block) {
+            for (int step = 0; step < 2; ++step) {  // 모서리 사이 100m를 2분에
+                engine.update(LocationPoint(t0.plus(minutes(minute++)), corner[0], corner[1]));
+            }
+        }
+    }
+    assert(rec.events.size() == 3);
+    assert(rec.events[0].to == AlertLevel::Caution);
+    assert(rec.events[1].to == AlertLevel::Warning);
+    assert(rec.events[2].to == AlertLevel::Emergency);
+}
+
 }  // namespace
 
 int main() {
+    testColdStartCatchesLoop();
     testElderOk();
     testGuardianKnownOuting();
     testResolveQuietThenHome();
