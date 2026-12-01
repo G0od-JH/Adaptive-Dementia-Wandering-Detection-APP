@@ -271,6 +271,7 @@ fun AdwdNavHost(
                     isLinked = state.isLinked,
                     onOpenDemo = { nav.navigate(Routes.SIM) },
                     linkCode = state.myLinkCode ?: LinkCode(DemoSeed.LINK_CODE).spaced,
+                    onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
                 )
             } else {
                 ElderGuideScreen(level = state.level)
