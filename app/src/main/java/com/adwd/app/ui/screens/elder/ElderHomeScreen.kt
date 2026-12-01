@@ -2,6 +2,7 @@ package com.adwd.app.ui.screens.elder
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,11 +57,24 @@ import java.util.Locale
  * 09 어르신 홈(경보 없음). 할 일이 없다는 걸 알려주는 화면이라 정보를 최소로 둔다.
  * 경보 1단계가 되면 같은 자리에서 10 귀가 안내로 바뀐다.
  * 시각 글자를 길게 누르면 11 데모 패널 (발표 시연용).
+ * 시각 글자를 5번 연달아 누르면 로그아웃 확인 창 (숨은 기능: 어르신이 실수로 로그아웃하지 않게 버튼은 두지 않고,
+ * 보호자가 기기를 정리하거나 테스트·데모 영상 촬영 때만 씀). 데모 패널(길게 누르기) 아래 "로그아웃"으로도 나갈 수 있다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ElderHomeScreen(isLinked: Boolean, onOpenDemo: () -> Unit) {
+fun ElderHomeScreen(
+    isLinked: Boolean,
+    onOpenDemo: () -> Unit,
+    /** 내 연결 코드 "482 173" (AccountSession.myLinkCode). 로그인 전에 데모 패널로 들어오면 데모 코드 */
+    linkCode: String = FakeData.linkCodeSpaced,
+    /** 숨은 로그아웃 (시각 5번 탭 → 확인) */
+    onLogout: () -> Unit = {},
+) {
     val context = LocalContext.current
+    // 시각 연속 탭 횟수 (TAP_WINDOW_MS 안에 이어서 눌러야 셈)
+    var taps by remember { mutableStateOf(0) }
+    var lastTapAt by remember { mutableStateOf(0L) }
+    var askLogout by remember { mutableStateOf(false) }
     // TODO(코드A): 시뮬레이션 시계를 따르도록 교체. 지금은 기기 시각.
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) { while (true) { delay(10_000); now = LocalDateTime.now() } }
@@ -71,7 +87,20 @@ fun ElderHomeScreen(isLinked: Boolean, onOpenDemo: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Column(
-            Modifier.combinedClickable(onClick = {}, onLongClick = onOpenDemo),
+            Modifier.combinedClickable(
+                onClick = {
+                    val t = System.currentTimeMillis()
+                    taps = if (t - lastTapAt <= TAP_WINDOW_MS) taps + 1 else 1
+                    lastTapAt = t
+                    if (taps >= LOGOUT_TAPS) {
+                        taps = 0
+                        askLogout = true
+                    } else if (taps >= 2) {
+                        Toast.makeText(context, "${LOGOUT_TAPS - taps}번 더 누르면 로그아웃", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onLongClick = onOpenDemo,
+            ),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(date, style = AdwdType.ElderSub, color = AdwdColors.Slate)
@@ -90,16 +119,32 @@ fun ElderHomeScreen(isLinked: Boolean, onOpenDemo: () -> Unit) {
             Text("이상한 점이 있으면\n알려드릴게요", style = AdwdType.ElderBody, color = AdwdColors.Purple, textAlign = TextAlign.Center)
         }
 
-        // TODO: 연동된 보호자 번호로 바로 걸기 (민규 연동 모델에 번호가 생기면)
+        // TODO: 연동된 보호자 번호로 바로 걸기. 서버 없이 화면만 하기로 해서(12/1) 번호는 안 받음 → 다이얼만 연다
         ElderCallButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:"))) })
 
-        LinkCodeCard(isLinked)
+        LinkCodeCard(isLinked, linkCode)
+    }
+
+    if (askLogout) {
+        AlertDialog(
+            onDismissRequest = { askLogout = false },
+            title = { Text("로그아웃할까요?") },
+            text = { Text("다시 들어오려면 아이디와 비밀번호가 필요해요.") },
+            confirmButton = { TextButton(onClick = { askLogout = false; onLogout() }) { Text("로그아웃") } },
+            dismissButton = { TextButton(onClick = { askLogout = false }) { Text("취소") } },
+        )
     }
 }
 
+/** 숨은 로그아웃: 시각을 이 횟수만큼 */
+private const val LOGOUT_TAPS = 5
+
+/** 이 시간(ms) 안에 이어서 눌러야 연속 탭으로 셈 (에뮬레이터 마우스 클릭도 넉넉히) */
+private const val TAP_WINDOW_MS = 1500L
+
 /** 보호자가 04 화면에 입력할 6자리 코드 */
 @Composable
-private fun LinkCodeCard(isLinked: Boolean) {
+private fun LinkCodeCard(isLinked: Boolean, linkCode: String) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
@@ -119,7 +164,7 @@ private fun LinkCodeCard(isLinked: Boolean) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("보호자 연결 코드", style = AdwdType.BodySmall.copy(fontSize = 13.sp), color = AdwdColors.Slate)
-            Text(FakeData.linkCodeSpaced, style = AdwdType.TitleLarge.copy(letterSpacing = 3.sp), color = AdwdColors.Purple)
+            Text(linkCode, style = AdwdType.TitleLarge.copy(letterSpacing = 3.sp), color = AdwdColors.Purple)
         }
         if (isLinked) StatusChip("연결됨") else StatusChip("아직 연결 안 됨", container = AdwdColors.Canvas)
     }

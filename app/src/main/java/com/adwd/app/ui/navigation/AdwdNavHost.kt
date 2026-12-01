@@ -12,12 +12,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.adwd.app.data.DemoSeed
+import com.adwd.app.data.LinkCode
+import com.adwd.app.data.UserRole
 import com.adwd.app.sim.currentOuting
 import com.adwd.app.ui.components.GuardianTab
 import com.adwd.app.ui.components.MapPanel
 import com.adwd.app.ui.components.MapPanelMode
 import com.adwd.app.ui.model.AlertLevel
 import com.adwd.app.ui.model.FakeData
+import com.adwd.app.ui.model.coordLabel
 import com.adwd.app.ui.screens.demo.SimControlScreen
 import com.adwd.app.ui.screens.elder.ElderGuideScreen
 import com.adwd.app.ui.screens.elder.ElderHomeScreen
@@ -36,7 +40,6 @@ import com.adwd.app.ui.screens.start.SignupScreen
 import com.adwd.app.ui.screens.start.SplashScreen
 import com.adwd.app.ui.state.AdwdViewModel
 import com.adwd.app.ui.state.AlertHistory
-import com.adwd.app.ui.state.UserRole
 
 /** 화면 번호는 피그마 Screen 페이지와 같다. */
 object Routes {
@@ -71,6 +74,19 @@ fun AdwdNavHost(
         }
     }
 
+    /**
+     * 로그인된 상태에서 갈 곳: 역할·동의 전이면 03, 연결 안 된 보호자면 04, 아니면 각자 홈.
+     * 로그인·가입 직후엔 state 가 아직 안 바뀌었을 수 있어서 vm.state.value 로 읽는다.
+     */
+    fun goAfterLogin() {
+        val st = vm.state.value
+        when {
+            st.needsOnboarding -> nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
+            st.role == UserRole.GUARDIAN && !st.isLinked -> nav.navigate(Routes.LINK) { popUpTo(0) { inclusive = true } }
+            else -> goHomeOf(st.role)
+        }
+    }
+
     fun onTab(tab: GuardianTab) {
         val route = when (tab) {
             GuardianTab.HOME -> Routes.G_HOME
@@ -88,31 +104,40 @@ fun AdwdNavHost(
         // ── 시작 · 로그인 · 연동 ──
         composable(Routes.SPLASH) {
             SplashScreen(onFinished = {
-                // TODO(민규 User 모델): 저장된 로그인이 있으면 바로 goHomeOf(role)
-                nav.navigate(Routes.LOGIN) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                // 로그인 상태는 기기 안에 저장됨 → 직접 로그아웃하기 전엔 앱을 다시 켜도 바로 이어서
+                if (vm.state.value.userId != null) goAfterLogin()
+                else nav.navigate(Routes.LOGIN) { popUpTo(Routes.SPLASH) { inclusive = true } }
             })
         }
         composable(Routes.LOGIN) {
             LoginScreen(
-                onLogin = { firstLogin ->
-                    if (firstLogin) nav.navigate(Routes.ONBOARDING) else goHomeOf(state.role)
-                },
+                onLogin = vm::login,
+                // 역할 선택·동의(03)는 가입할 때 한다. 가입만 하고 03을 안 끝낸 계정만 여기서 03으로
+                onLoggedIn = { goAfterLogin() },
                 onSignup = { nav.navigate(Routes.SIGNUP) },
             )
         }
         composable(Routes.SIGNUP) {
-            SignupScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() })
+            SignupScreen(
+                onBack = { nav.popBackStack() },
+                isIdAvailable = vm::isIdAvailable,
+                onSignUp = vm::signUp,
+                // 가입되면 바로 로그인된 상태 → 03 역할 선택·동의
+                onDone = { nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } } },
+            )
         }
         composable(Routes.ONBOARDING) {
             OnboardingScreen(onStart = { role ->
-                vm.setRole(role)
+                vm.chooseRole(role)
                 if (role == UserRole.GUARDIAN) nav.navigate(Routes.LINK) else goHomeOf(UserRole.ELDER)
             })
         }
         composable(Routes.LINK) {
             GuardianLinkScreen(
                 onBack = { nav.popBackStack() },
-                onLinked = { vm.setLinked(true); nav.navigate(Routes.PLACES_SETUP) },
+                findElder = vm::findElder,
+                onLink = vm::link,
+                onLinked = { nav.navigate(Routes.PLACES_SETUP) },
             )
         }
 
@@ -137,6 +162,7 @@ fun AdwdNavHost(
                         current = state.current, usualRoutes = state.usualRoutes, accent = state.level.color,
                     )
                 },
+                elderName = state.linkedElderId ?: DemoSeed.ELDER_ID,
             )
         }
         composable(Routes.G_ALERTS) {
@@ -192,7 +218,10 @@ fun AdwdNavHost(
                 placeCount = state.places.count { !it.isHome },
                 onHomeLocation = { nav.navigate(Routes.G_HOME_LOC) },
                 onPlaces = { nav.navigate(Routes.G_PLACES) },
-                onLogout = { nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
+                onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
+                linkedElderLabel = state.linkedElderId ?: "연결 안 됨",
+                settings = state.alertSettings,
+                onSettingsChange = vm::saveAlertSettings,
             )
         }
 
@@ -238,7 +267,12 @@ fun AdwdNavHost(
         // ── 어르신 ── 경보 단계가 바뀌면 이 자리에서 화면 전체가 바뀐다 (09 ↔ 10 / 10-2 / 10-3)
         composable(Routes.ELDER) {
             if (state.level == AlertLevel.NORMAL) {
-                ElderHomeScreen(isLinked = state.isLinked, onOpenDemo = { nav.navigate(Routes.SIM) })
+                ElderHomeScreen(
+                    isLinked = state.isLinked,
+                    onOpenDemo = { nav.navigate(Routes.SIM) },
+                    linkCode = state.myLinkCode ?: LinkCode(DemoSeed.LINK_CODE).spaced,
+                    onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
+                )
             } else {
                 ElderGuideScreen(level = state.level)
             }
@@ -253,14 +287,8 @@ fun AdwdNavHost(
                 onTogglePlay = vm::togglePlay,
                 onLevel = vm::forceLevel,
                 onBack = { nav.popBackStack() },
+                onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
             )
         }
     }
-}
-
-/** 모의 좌표(m, 집 = 0,0)를 "집에서 동쪽 350m · 북쪽 600m" 처럼 읽기 쉽게 */
-private fun coordLabel(x: Double, y: Double): String {
-    val ew = if (x >= 0) "동쪽" else "서쪽"
-    val ns = if (y >= 0) "북쪽" else "남쪽"
-    return "집에서 $ew ${kotlin.math.abs(x).toInt()}m · $ns ${kotlin.math.abs(y).toInt()}m"
 }

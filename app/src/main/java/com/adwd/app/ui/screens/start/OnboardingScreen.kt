@@ -35,7 +35,7 @@ import com.adwd.app.ui.components.AdwdLogo
 import com.adwd.app.ui.components.PrimaryButton
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
-import com.adwd.app.ui.state.UserRole
+import com.adwd.app.data.UserRole
 
 /** 03 사용자 선택 · 위치정보 동의. 처음 로그인한 계정만 본다. */
 @Composable
