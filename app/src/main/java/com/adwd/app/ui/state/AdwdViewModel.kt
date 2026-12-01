@@ -9,6 +9,7 @@ import com.adwd.app.engine.WanderEngine
 import com.adwd.app.sim.HOME_RADIUS_M
 import com.adwd.app.sim.MockDataRepository
 import com.adwd.app.sim.TrackPoint
+import com.adwd.app.sim.currentOuting
 import com.adwd.app.ui.model.AlertLevel
 import com.adwd.app.ui.model.Place
 import com.adwd.app.ui.model.SamplePlaces
@@ -76,7 +77,12 @@ data class AdwdUiState(
     val usingFallbackData: Boolean = false,
     // 04-1 자주 가는 장소 (콜드 스타트 대비, 보호자가 입력)
     val places: List<Place> = SamplePlaces.initial,
+    /** 05-1 알림 목록 / 06 경보 상세: C++ 엔진이 낸 경보 기록 (최신이 맨 앞) */
+    val alertHistory: List<EngineAlert> = emptyList(),
 ) {
+    /** 지금 울리고 있는 경보 기록 (없으면 null) */
+    val openAlert: EngineAlert? get() = alertHistory.firstOrNull { it.isOpen }
+
     val home: Place? get() = places.firstOrNull { it.isHome }
 }
 
@@ -88,7 +94,18 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
     private val engineCallback = object : AlertCallback {
         override fun onAlertChanged(from: Int, to: Int, reasons: Array<String>, x: Double, y: Double, time: String) {
             val level = AlertLevel.fromStep(to)
-            val reason = reasons.firstOrNull() ?: _state.value.reason
+            val event = EngineAlertEvent(time, from, to, reasons.toList())
+            // 콜백은 이 점이 화면 경로에 붙기 전에 오므로, 이 점까지 넣어서 이번 외출 경로를 만든다
+            val outing = currentOuting(_state.value.track + TrackPoint(time, x, y))
+            _state.update { st ->
+                st.copy(
+                    alertHistory = AlertHistory.add(
+                        st.alertHistory, event, st.scenario.label, outing.firstOrNull()?.hhmm, outing,
+                    ),
+                )
+            }
+            // 상태 카드 문구: 정상으로 내려가면 직전 제목 유지, 올라가면 엔진 이유의 짧은 제목
+            val reason = if (reasons.isEmpty() || to == 0) _state.value.reason else AlertHistory.parse(reasons.toList()).title
             this@AdwdViewModel.onAlertChanged(level, reason)
             val hhmm = time.substring(11, 16)
             addLog("$hhmm ${AlertLevel.fromStep(from).label} → ${level.label}" + (reasons.joinToString(prefix = " · ").takeIf { reasons.isNotEmpty() } ?: ""), to)
@@ -177,6 +194,7 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
                     mockData.readDay(FALLBACK_DATA_FILE) to true
                 }
             }
+            _state.update { it.copy(alertHistory = AlertHistory.closeOpen(it.alertHistory, "데모 재생을 다시 시작해서 끝남")) }
             synchronized(this@AdwdViewModel) {
                 engine?.close()
                 engine = if (WanderEngine.isAvailable) WanderEngine(engineCallback) else null

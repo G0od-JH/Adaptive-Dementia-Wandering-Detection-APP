@@ -47,7 +47,7 @@ import com.adwd.app.ui.theme.AdwdType
  * - 1·2단계: 전화하기만. 평소 동선으로 돌아오면 엔진이 자동으로 해제한다
  * - 3단계 긴급: 전화하기 + 실종 신고 정보 + "괜찮아요"(보호자 수동 해제)
  * - 이미 끝난 기록(resolved)은 어떻게 끝났는지 보여준다
- * TODO(코드B): 판단 엔진이 남긴 기록으로 FakeData.alertDetails 교체
+ * detail = C++ 엔진이 낸 경보 기록 (AlertHistory.toDetail). 판단 이유 문장은 엔진 규칙(src/rule)이 만든다.
  */
 @Composable
 fun AlertDetailScreen(

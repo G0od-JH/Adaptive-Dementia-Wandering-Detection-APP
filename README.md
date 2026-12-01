@@ -111,10 +111,10 @@ app/src/main/java/com/adwd/app/
 | 기능 | 관련 파일 | 연동 현황 및 개선 사항 |
 |---|---|---|
 | 경보 판단 → 화면 | `src/rule/*.cpp` | JNI 경보 연동 완료; 규칙 변경은 앱에 반영 |
-| 판단 이유 | `model/FakeData.kt` `alertDetails` | 기록 id별 판단 이유·시간순 기록을 엔진 결과로 바꾸기 |
+| 판단 이유 | `ui/state/AlertHistory.kt` | **완료.** 엔진 경보 이벤트를 기록으로 쌓아 05-1 알림 목록·06 경보 상세에 실제 판단 이유·시간순 기록을 표시 |
 | 초기 장소 기반 판단 | `model/Place.kt`, `AdwdViewModel.places` | 보호자가 넣은 집·자주 가는 장소를 콜드 스타트 판단에 쓰기 |
 | 장소 모델 | `model/Place.kt` | 확정된 Place 모델로 바꾸고 저장하기 |
-| 모의 위치 데이터 | `data/` | **완료.** 정상 30일 + 시나리오 4종 (`data/README.md`). 같은 구역 반복은 앱이 정상 30일로 학습해야 경보가 뜸 |
+| 모의 위치 데이터 | `data/` | **완료.** 정상 30일 + 시나리오 4종 (`data/README.md`). 같은 구역 반복도 콜드 스타트에서 경보가 뜸 (건영 tuning 반영) |
 | 실종 신고 정보 | `screens/guardian/MissingReportScreen.kt` | 지금은 재생 중인 경로로 채움. MissingReportGenerator가 생기면 교체 |
 | 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | 기기 시각 대신 시뮬레이션 시각 |
 | 길 안내 | `screens/elder/ElderGuideScreen.kt` | `GuideStep`(방향, 남은 거리, 힌트) 넣기 |
