@@ -2,6 +2,7 @@ package com.adwd.app.ui.screens.elder
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -56,8 +57,8 @@ import java.util.Locale
  * 09 어르신 홈(경보 없음). 할 일이 없다는 걸 알려주는 화면이라 정보를 최소로 둔다.
  * 경보 1단계가 되면 같은 자리에서 10 귀가 안내로 바뀐다.
  * 시각 글자를 길게 누르면 11 데모 패널 (발표 시연용).
- * 시각 글자를 빠르게 5번 누르면 로그아웃 확인 창 (숨은 기능: 어르신이 실수로 로그아웃하지 않게 버튼은 두지 않고,
- * 보호자가 기기를 정리하거나 테스트·데모 영상 촬영 때만 씀).
+ * 시각 글자를 5번 연달아 누르면 로그아웃 확인 창 (숨은 기능: 어르신이 실수로 로그아웃하지 않게 버튼은 두지 않고,
+ * 보호자가 기기를 정리하거나 테스트·데모 영상 촬영 때만 씀). 데모 패널(길게 누르기) 아래 "로그아웃"으로도 나갈 수 있다.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -94,6 +95,8 @@ fun ElderHomeScreen(
                     if (taps >= LOGOUT_TAPS) {
                         taps = 0
                         askLogout = true
+                    } else if (taps >= 2) {
+                        Toast.makeText(context, "${LOGOUT_TAPS - taps}번 더 누르면 로그아웃", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onLongClick = onOpenDemo,
@@ -136,8 +139,8 @@ fun ElderHomeScreen(
 /** 숨은 로그아웃: 시각을 이 횟수만큼 */
 private const val LOGOUT_TAPS = 5
 
-/** 이 시간(ms) 안에 이어서 눌러야 연속 탭으로 셈 */
-private const val TAP_WINDOW_MS = 600L
+/** 이 시간(ms) 안에 이어서 눌러야 연속 탭으로 셈 (에뮬레이터 마우스 클릭도 넉넉히) */
+private const val TAP_WINDOW_MS = 1500L
 
 /** 보호자가 04 화면에 입력할 6자리 코드 */
 @Composable

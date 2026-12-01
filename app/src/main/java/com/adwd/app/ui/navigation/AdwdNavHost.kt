@@ -287,6 +287,7 @@ fun AdwdNavHost(
                 onTogglePlay = vm::togglePlay,
                 onLevel = vm::forceLevel,
                 onBack = { nav.popBackStack() },
+                onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
             )
         }
     }

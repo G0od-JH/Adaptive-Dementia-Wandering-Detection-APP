@@ -50,6 +50,8 @@ fun SimControlScreen(
     onTogglePlay: () -> Unit,
     onLevel: (AlertLevel) -> Unit,
     onBack: () -> Unit,
+    /** 테스트·데모 촬영용 로그아웃 (어르신 계정은 화면에 로그아웃 버튼이 없어서 여기서) */
+    onLogout: () -> Unit = {},
 ) {
     val log = state.log
     val mint = AdwdColors.Mint
@@ -135,6 +137,18 @@ fun SimControlScreen(
                         color = if (warn) AdwdColors.Level2 else mint,
                     )
                 }
+            }
+            Spacer(Modifier.height(16.dp))
+            // 계정 (테스트용): 어르신 계정은 화면에 로그아웃 버튼이 없어서 데모 패널에서 빠져나온다
+            Text("계정 (테스트용)", style = section, color = AdwdColors.Teal)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                state.userId?.let { "로그인: $it (${state.role.label})" } ?: "로그인 안 됨",
+                style = AdwdType.Tab, color = mint,
+            )
+            if (state.userId != null) {
+                Spacer(Modifier.height(8.dp))
+                ControlButton("로그아웃", selected = false, modifier = Modifier.fillMaxWidth(), highlighted = true, onClick = onLogout)
             }
             Spacer(Modifier.height(16.dp))
         }
