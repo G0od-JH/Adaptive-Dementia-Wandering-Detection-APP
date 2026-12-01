@@ -57,7 +57,12 @@ import java.util.Locale
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ElderHomeScreen(isLinked: Boolean, onOpenDemo: () -> Unit) {
+fun ElderHomeScreen(
+    isLinked: Boolean,
+    onOpenDemo: () -> Unit,
+    /** 내 연결 코드 "482 173" (AccountSession.myLinkCode). 로그인 전에 데모 패널로 들어오면 데모 코드 */
+    linkCode: String = FakeData.linkCodeSpaced,
+) {
     val context = LocalContext.current
     // TODO(코드A): 시뮬레이션 시계를 따르도록 교체. 지금은 기기 시각.
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -90,16 +95,16 @@ fun ElderHomeScreen(isLinked: Boolean, onOpenDemo: () -> Unit) {
             Text("이상한 점이 있으면\n알려드릴게요", style = AdwdType.ElderBody, color = AdwdColors.Purple, textAlign = TextAlign.Center)
         }
 
-        // TODO: 연동된 보호자 번호로 바로 걸기 (민규 연동 모델에 번호가 생기면)
+        // TODO: 연동된 보호자 번호로 바로 걸기. 서버 없이 화면만 하기로 해서(12/1) 번호는 안 받음 → 다이얼만 연다
         ElderCallButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:"))) })
 
-        LinkCodeCard(isLinked)
+        LinkCodeCard(isLinked, linkCode)
     }
 }
 
 /** 보호자가 04 화면에 입력할 6자리 코드 */
 @Composable
-private fun LinkCodeCard(isLinked: Boolean) {
+private fun LinkCodeCard(isLinked: Boolean, linkCode: String) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier
@@ -119,7 +124,7 @@ private fun LinkCodeCard(isLinked: Boolean) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("보호자 연결 코드", style = AdwdType.BodySmall.copy(fontSize = 13.sp), color = AdwdColors.Slate)
-            Text(FakeData.linkCodeSpaced, style = AdwdType.TitleLarge.copy(letterSpacing = 3.sp), color = AdwdColors.Purple)
+            Text(linkCode, style = AdwdType.TitleLarge.copy(letterSpacing = 3.sp), color = AdwdColors.Purple)
         }
         if (isLinked) StatusChip("연결됨") else StatusChip("아직 연결 안 됨", container = AdwdColors.Canvas)
     }

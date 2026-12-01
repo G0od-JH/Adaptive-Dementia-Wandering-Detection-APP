@@ -1,13 +1,17 @@
-# 클래스 다이어그램 초안 (11/24, 민규) — C++17
+# 클래스 다이어그램 (12/1 기준 main + 데이터 모델 PR, 민규)
 
-> 노션에 붙일 때: `/code` 블록 만들고 언어를 **Mermaid**로 바꾼 뒤 아래 코드 붙여넣기 → 그림으로 보임.
-> `<<예정>>` = 아직 코드 없는 클래스 (각 담당자가 만들 것). `<<abstract>>` = 순수 가상 함수(`= 0`) 있는 클래스.
+> 구조: 판단은 **C++ 엔진**(레포 루트 `src/`, namespace `wander`), 화면은 **Kotlin 안드로이드 앱**(`app/`). 둘은 **JNI**로 연결.
+> 그림 1 = C++ 엔진, 그림 2 = JNI 다리 + Kotlin 앱. 노션에 붙일 땐 `/code` 블록 언어를 **Mermaid**로.
+> `<<abstract>>` = 순수 가상 함수(`= 0`)가 있는 C++ 클래스, `<<interface>>` = Kotlin 인터페이스.
+> 코드가 바뀌면 이 문서도 같이 고쳐야 함 (헤더·인터페이스 바꾸면 민규에게 알려주기).
+
+## 그림 1. C++ 판단 엔진 (`src/`)
 
 ```mermaid
 classDiagram
 direction LR
 
-%% ===== 데이터 모델 (민규) =====
+%% ===== 기본 데이터 (src/model, 민규) =====
 class SimTime {
   -int64 secs_
   +of(y, mo, d, h, mi, s) SimTime$
@@ -51,18 +55,28 @@ class PatternProfile {
   -unordered_set~CellKey~ usualCells_
   -array~bool,24~ usualOutingHours_
   -Seconds typicalOutingDuration_
+  -vector~KnownPlace~ knownPlaces_
   +coldStart() PatternProfile$
+  +withKnownPlaces(vector~KnownPlace~) PatternProfile
+  +distanceToNearestKnownPlace(LocationPoint) double
   +isReliable() bool
   +isUsualOutingHour(int) bool
   +distanceToUsualRoute(LocationPoint) double
   +cellKey(double, double) CellKey$
 }
+class KnownPlace {
+  <<struct>>
+  +string name
+  +double x
+  +double y
+}
+PatternProfile o-- KnownPlace
 class PatternLearner {
   <<abstract>>
   +learn(vector~Trajectory~) PatternProfile*
 }
 class FrequencyPatternLearner {
-  <<예정>>
+  +learn(vector~Trajectory~) PatternProfile
 }
 PatternLearner <|-- FrequencyPatternLearner
 PatternLearner ..> PatternProfile : creates
@@ -130,18 +144,28 @@ class AlertEngine {
   -unique_ptr~AlertState~ state_
   -Trajectory outing_
   -optional~SimTime~ abnormalSince_
+  -vector~KnownPlace~ knownPlaces_
+  -optional~SimTime~ mutedUntil_
+  -bool mutedUntilHome_
   -vector~AlertListener*~ listeners_
   +update(LocationPoint) Judgement
+  +elderOk(LocationPoint) bool
+  +guardianKnownOuting(LocationPoint)
   +resolve(LocationPoint)
+  +isMuted(SimTime) bool
+  +setKnownPlaces(vector~KnownPlace~)
   +setProfile(PatternProfile)
   +setStrategy(unique_ptr~DetectionStrategy~)
   +addListener(AlertListener*)
   +removeListener(AlertListener*)
+  -forceNormal(LocationPoint, string)
+  -clearMute()
 }
 class Judgement {
   <<struct>>
   +AlertLevel level
   +vector~RuleResult~ results
+  +bool muted
   +isAbnormal() bool
   +reasons() vector~string~
 }
@@ -165,85 +189,341 @@ AlertEngine "1" o-- "*" AlertListener
 AlertEngine ..> Judgement : returns
 AlertEngine ..> AlertEvent : fires
 AlertListener ..> AlertEvent
-
-%% ===== 시뮬레이션 (코드A) =====
-class SimulationClock {
-  <<예정>>
-}
-class MockDataLoader {
-  <<예정>>
-  +load(path) vector~Trajectory~
-}
-class SimulationRunner {
-  <<예정>>
-}
-class MissingReportGenerator {
-  <<예정>>
-}
-SimulationRunner --> SimulationClock
-SimulationRunner --> MockDataLoader
-SimulationRunner --> AlertEngine : update()
-MockDataLoader ..> Trajectory : creates
-AlertListener <|-- MissingReportGenerator
-
-%% ===== 화면 (지후) =====
-class GuardianScreen {
-  <<예정>>
-}
-class ElderGuideScreen {
-  <<예정>>
-}
-AlertListener <|-- GuardianScreen
-AlertListener <|-- ElderGuideScreen
 ```
 
-## 소유 관계 (C++ 메모리)
+## 그림 2. JNI 다리 + Kotlin 앱 (`app/`)
+
+```mermaid
+classDiagram
+direction LR
+
+%% ===== C++ 엔진 쪽 (자세한 건 그림 1) =====
+class AlertEngine {
+  <<C++>>
+  +update(LocationPoint) Judgement
+  +resolve(LocationPoint)
+  +setKnownPlaces(vector~KnownPlace~)
+  +addListener(AlertListener*)
+}
+class AlertListener {
+  <<C++ abstract>>
+  +onAlertChanged(AlertEvent)*
+}
+
+%% ===== JNI 다리 (app/src/main/cpp/wander_jni.cpp, 지후) =====
+class JniAlertListener {
+  <<C++ JNI>>
+  -jobject callback_
+  -jmethodID method_
+  +onAlertChanged(AlertEvent)
+}
+class Session {
+  <<C++ JNI>>
+  +AlertEngine engine
+  +JniAlertListener listener
+  +optional~LocationPoint~ last
+  +vector~string~ lastReasons
+}
+AlertListener <|-- JniAlertListener
+Session *-- AlertEngine
+Session *-- JniAlertListener
+
+%% ===== Kotlin 엔진 창구 (engine/, 지후) =====
+class WanderEngine {
+  <<Kotlin>>
+  -handle: Long
+  +update(TrackPoint) Int
+  +resolve()
+  +setKnownPlaces(List~KnownPlace~)
+  +lastReasons() List~String~
+  +strategyName: String
+  +level: Int
+  +close()
+}
+class AlertCallback {
+  <<Kotlin fun interface>>
+  +onAlertChanged(from, to, reasons, x, y, time)
+}
+class KnownPlace {
+  <<Kotlin data class>>
+  +name: String
+  +x: Double
+  +y: Double
+}
+WanderEngine ..> Session : JNI handle
+JniAlertListener ..> AlertCallback : JNI 호출
+WanderEngine ..> KnownPlace
+
+%% ===== 모의데이터 · 지도 (sim/, components/, 금진) =====
+class TrackPoint {
+  <<Kotlin data class>>
+  +time: String
+  +x: Double
+  +y: Double
+  +minuteOfDay: Int
+  +hhmm: String
+  +distanceFromHome: Double
+  +toCsvLine() String
+}
+class MockTrackParser {
+  <<Kotlin object>>
+  +parse(lines) List~TrackPoint~
+  +parseLine(line) TrackPoint
+}
+class MockDataRepository {
+  <<Kotlin>>
+  +readDay(path) List~TrackPoint~
+  +normalDays() List~List~TrackPoint~~
+  +usualRoutes(days) List~List~TrackPoint~~
+}
+class MockLandmarks {
+  <<Kotlin object>>
+  +park: Landmark
+  +seniorCenter: Landmark
+  +mart: Landmark
+}
+class MapPanel {
+  <<Kotlin Composable>>
+  +MapPanel(mode, track, current, usualRoutes, accent)
+}
+class MapViewport {
+  <<Kotlin>>
+  +sx(x) Float
+  +sy(y) Float
+  +fit(...) MapViewport$
+}
+MockDataRepository ..> MockTrackParser
+MockTrackParser ..> TrackPoint : creates
+MapPanel ..> MapViewport
+MapPanel ..> TrackPoint
+MapPanel ..> MockLandmarks
+
+%% ===== 화면 상태 (ui/state, 지후) =====
+class AdwdViewModel {
+  <<Kotlin>>
+  -engine: WanderEngine?
+  -session: AccountSession
+  +state: StateFlow~AdwdUiState~
+  +login(id, pw) LoginResult
+  +signUp(id, pw, pw2) SignUpResult
+  +chooseRole(UserRole)
+  +link(code) Boolean
+  +logout()
+  +upsertPlace(Place)
+  +removePlace(id)
+  +setScenario(SimScenario)
+  +togglePlay()
+  +dismissAlert()
+}
+class AdwdUiState {
+  <<Kotlin data class>>
+  +userId: String?
+  +role: UserRole
+  +isLinked: Boolean
+  +level: AlertLevel
+  +track: List~TrackPoint~
+  +places: List~Place~
+  +alertSettings: AlertSettings
+}
+class Screens {
+  <<Kotlin Compose 화면 15개>>
+}
+AdwdViewModel *-- WanderEngine
+AdwdViewModel *-- AlertCallback : engineCallback
+AdwdViewModel *-- AccountSession
+AdwdViewModel ..> MockDataRepository : data/*.csv 재생
+AdwdViewModel ..> AdwdUiState
+Screens ..> AdwdViewModel
+Screens ..> MapPanel
+
+%% ===== 데이터 모델 (data/, 민규) =====
+class AccountSession {
+  <<Kotlin>>
+  +current: UserAccount?
+  +login(id, pw) LoginResult
+  +logout()
+  +chooseRole(UserRole) UserAccount
+  +myLinkCode() LinkCode?
+  +linkedElderId() String?
+  +findElder(code) String?
+  +link(code) Link?
+  +alertSettings() AlertSettings
+  +demo()$ AccountSession
+}
+class UserAccount {
+  <<Kotlin>>
+  +id: String
+  -passwordHash: String
+  +role: UserRole?
+  +locationAgreedAt: LocalDateTime?
+  +isFirstLogin: Boolean
+  +checkPassword(raw) Boolean
+}
+class UserRole {
+  <<enumeration>>
+  GUARDIAN
+  ELDER
+}
+class Place {
+  <<Kotlin data class>>
+  +id: Int
+  +name: String
+  +type: PlaceType
+  +x: Double
+  +y: Double
+  +visitTimes: Set~VisitTime~
+  +radiusM: Double
+  +isHome: Boolean
+  +contains(px, py) Boolean
+  +isUsualVisitHour(hour) Boolean
+  +toKnownPlace() KnownPlace
+}
+class PlaceType {
+  <<enumeration>>
+  HOME
+  SENIOR_CENTER
+  HOSPITAL
+  MARKET
+  PARK
+  ETC
+}
+class VisitTime {
+  <<enumeration>>
+  MORNING
+  AFTERNOON
+  EVENING
+}
+class LinkCode {
+  <<Kotlin value class>>
+  +value: String
+  +spaced: String
+  +parse(s)$ LinkCode?
+}
+class Link {
+  <<Kotlin data class>>
+  +elderId: String
+  +guardianId: String
+  +linkedAt: LocalDateTime
+}
+class AlertSettings {
+  <<Kotlin data class>>
+  +notifyCaution: Boolean
+  +notifyWarning: Boolean
+  +notifyEmergency: Boolean
+}
+class AccountRepository {
+  <<interface>>
+  +isIdAvailable(id) Boolean
+  +signUp(id, pw, pw2) SignUpResult
+  +login(id, pw) UserAccount?
+  +chooseRole(id, role, at) UserAccount
+}
+class LinkRepository {
+  <<interface>>
+  +codeFor(elderId) LinkCode
+  +findElderId(code) String?
+  +link(code, guardianId, at) Link
+  +linkOfGuardian(guardianId) Link?
+  +guardiansOf(elderId) List~Link~
+}
+class PlaceRepository {
+  <<interface>>
+  +all() List~Place~
+  +home() Place?
+  +upsert(place) Place
+  +remove(id) Boolean
+}
+class SettingsRepository {
+  <<interface>>
+  +alertSettings(guardianId) AlertSettings
+  +saveAlertSettings(guardianId, s)
+}
+class SignUpResult {
+  <<sealed class>>
+}
+class LoginResult {
+  <<sealed class>>
+}
+class InMemoryAccountRepository
+class InMemoryLinkRepository
+class InMemoryPlaceRepository
+class InMemorySettingsRepository
+AccountRepository <|.. InMemoryAccountRepository
+LinkRepository <|.. InMemoryLinkRepository
+PlaceRepository <|.. InMemoryPlaceRepository
+SettingsRepository <|.. InMemorySettingsRepository
+AccountSession o-- AccountRepository
+AccountSession o-- LinkRepository
+AccountSession o-- PlaceRepository
+AccountSession o-- SettingsRepository
+AccountSession ..> LoginResult
+AccountRepository ..> SignUpResult
+AccountRepository ..> UserAccount
+UserAccount --> UserRole
+LinkRepository ..> Link
+Link ..> LinkCode
+PlaceRepository ..> Place
+Place --> PlaceType
+Place --> VisitTime
+Place ..> KnownPlace : toKnownPlace()
+SettingsRepository ..> AlertSettings
+```
+
+## 소유 관계
 
 | 누가 | 무엇을 | 방법 |
 |---|---|---|
 | AlertEngine | 현재 Strategy, 현재 State | `unique_ptr` (교체하면 이전 것 자동 해제) |
 | DetectionStrategy | 규칙들 | `vector<unique_ptr<Rule>>` |
-| AlertEngine | 리스너 | `AlertListener*` **소유 X** → 화면이 먼저 사라지면 `removeListener` 먼저 |
-| 그 외 (LocationPoint, Trajectory, PatternProfile, 결과 struct) | | 값으로 복사 / `const&`로 전달 |
+| AlertEngine | 리스너 | `AlertListener*` **소유 X** → 리스너가 먼저 사라지면 `removeListener` 먼저 (JNI `nativeDestroy`가 지킴) |
+| AlertEngine | 등록 장소 | `vector<KnownPlace>` 값으로 보관, `setProfile` 때 새 프로필에 다시 붙임 |
+| JNI Session | AlertEngine, JniAlertListener | 값으로 가짐. Kotlin `WanderEngine`은 Session 주소(`handle`)만 들고 `close()`에서 지움 |
+| AdwdViewModel | WanderEngine, AccountSession | 시나리오 바꿀 때마다 엔진 새로 만들고 등록 장소 다시 넘김 |
+| AccountSession | 저장소 4개 | 인터페이스로만 앎. 지금은 `InMemory…` 구현 (앱 끄면 사라짐) |
+| 그 외 (LocationPoint, Trajectory, PatternProfile, 결과 struct, Kotlin data class) | | 값으로 복사 / `const&`로 전달 / 불변 |
 
-## 패키지(폴더) / 담당
+## 폴더 / 담당
 
 | 폴더 | 클래스 | 담당 |
 |---|---|---|
-| `src/model` | SimTime, LocationPoint, Trajectory, AlertLevel | 민규 (완성) |
-| `src/config` | Thresholds.h | 민규 초안 → 코드B 수치 확정 |
-| `src/pattern` | PatternProfile, PatternLearner | 인터페이스 민규, 학습기 구현 코드B |
-| `src/rule` | Rule + 규칙 5개 | 뼈대 민규, `TODO(코드B)` 채우기 |
-| `src/strategy` | DetectionStrategy, ColdStart / LearnedPattern | 민규 (완성, 규칙 구성은 코드B 조정) |
-| `src/alert` | AlertState 4개, AlertEngine, AlertListener, AlertEvent, Judgement | 동작하는 초안 민규 → 코드B 검토·수정 |
-| `src/sim` | SimulationClock, MockDataLoader, SimulationRunner, MissingReportGenerator | 코드A |
-| `src/ui` | GuardianScreen, ElderGuideScreen, 지도 패널 | 지후 (지도 패널 코드A) |
+| `src/model` | SimTime, LocationPoint, Trajectory, AlertLevel | 민규 |
+| `src/config` | Thresholds.h (판단 수치) | 건영 확정 |
+| `src/pattern` | PatternProfile, KnownPlace, PatternLearner, FrequencyPatternLearner | 인터페이스 민규, 학습기 건영 |
+| `src/rule` | Rule + 규칙 5개 | 뼈대 민규, 구현 건영 |
+| `src/strategy` | DetectionStrategy, ColdStart / LearnedPattern | 민규 → 규칙 구성 건영 |
+| `src/alert` | AlertState 4개, AlertEngine, AlertListener, AlertEvent, Judgement | 초안 민규 → 건영 (경보 끄기 3종) |
+| `app/src/main/cpp` | wander_jni.cpp (Session, JniAlertListener) | 지후 (`setKnownPlaces` 다리는 민규) |
+| `app/.../engine` | WanderEngine, AlertCallback, KnownPlace | 지후 |
+| `app/.../sim`, `ui/components/MapPanel` | TrackPoint, MockTrackParser, MockDataRepository, MockLandmarks, MapPanel, MapViewport | 금진 |
+| `app/.../data` | AccountSession, UserAccount, Place, LinkCode, AlertSettings, 저장소 4개 | 민규 |
+| `app/.../ui` | AdwdViewModel, 화면 15개, PlaceUi(장소 아이콘·지도 좌표) | 지후 (PlaceUi 민규) |
+| `data/`, `tools/gen_mock.py` | 모의데이터 CSV (정상 30일 + 시나리오 4종) | 금진 |
 
 ## 패턴 대응 (보고서·발표용)
 
 | 패턴 | 어디 | 왜 |
 |---|---|---|
-| 상속·다형성 | `Rule` ← 규칙 5개 (`virtual evaluate`) | 새 규칙 추가해도 엔진 코드 안 바뀜 |
-| Strategy | `DetectionStrategy` ← ColdStart / LearnedPattern | 학습 데이터 7일 미만이면 고정 기준, 이후 학습 기준으로 자동 전환 |
-| State | `AlertState` ← 4단계 | 단계별 전이 규칙을 각 클래스가 가짐, if문 덩어리 제거 |
-| Observer | `AlertEngine` → `AlertListener` | 엔진은 화면을 모름. 화면·신고 생성기가 구독만 하면 됨 |
+| 상속·다형성 | `Rule` ← 규칙 5개 (`virtual evaluate`) | 새 규칙을 추가해도 엔진 코드는 안 바뀜 |
+| Strategy | `DetectionStrategy` ← ColdStart / LearnedPattern | 학습 7일 미만이면 집·등록 장소 1km + 심야 + 반복 배회, 이후 학습 기준으로 자동 전환 |
+| State | `AlertState` ← 4단계 | 단계별 전이 규칙을 각 클래스가 가짐 (if문 덩어리 제거) |
+| Observer | `AlertEngine` → `AlertListener` ← `JniAlertListener` → Kotlin `AlertCallback` | 엔진은 화면을 모름. 앱은 구독만 함 |
+| 인터페이스 분리 | `AccountRepository` 등 ← `InMemory…` | 화면은 저장 방식을 모름. 나중에 파일·서버 저장으로 바꿔도 화면 코드는 그대로 |
+| 캡슐화·불변 | `UserAccount.passwordHash`(private), `LocationPoint`·`PatternProfile`·Kotlin data class | 비밀번호 원문 없음, 값이 생긴 뒤 안 바뀜 |
 
-## 경보 단계 전이 (초안)
+## 경보 단계 전이
 
 | 현재 | 조건 | 다음 | 대응 |
 |---|---|---|---|
-| Normal | 이상 규칙 1개 이상 | Caution | 본인에게 큰 글씨·음성 귀가 안내 |
-| Caution | 정상 복귀 | Normal | |
-| Caution | 최초 이상부터 10분 지속 | Warning | 보호자 알림 |
-| Warning | 정상 복귀 | Normal | |
-| Warning | 최초 이상부터 30분 지속 | Emergency | 실종 신고 정보 생성 |
-| Emergency | 보호자 해제(`resolve`)만 | Normal | 집에 와도 자동 해제 X |
+| 정상 | 이상 규칙 1개 이상 | 주의 | 어르신 화면 큰 글씨 귀가 안내 |
+| 주의 | 최초 이상부터 10분 지속 | 경고 | 보호자 알림 |
+| 경고 | 최초 이상부터 30분 지속 | 긴급 | 실종 신고 정보 화면 |
+| 주의·경고 | 정상 복귀 | 정상 | 자동 해제 |
+| 긴급 | 보호자 해제(`resolve`)만 | 정상 | 집에 와도 자동 해제 X |
 
-## 오늘 합의 필요한 것
+경보 끄기 3종 (건영 PR #3): 어르신 "괜찮아요" `elderOk` (주의에서만, 15분) / 보호자 "알고 있는 외출" `guardianKnownOuting` (귀가까지) / 보호자 해제 `resolve` (30분). 끈 동안은 `Judgement.muted = true`, 집 50m 안에 들어오면 모두 풀림.
+앱 연결 현황: `resolve`, `setKnownPlaces` 연결됨 / `elderOk`, `guardianKnownOuting`, 학습 프로필(`setProfile`)은 아직 JNI 없음.
 
-1. **좌표계** (코드A): 초안은 평면 좌표, 미터, 원점 = 집. 위경도로 가면 `LocationPoint::distanceTo`만 하버사인으로 교체.
-2. **CSV 포맷** (코드A): 초안 `2026-11-24T08:30:00,120.5,340.0` (시각, x, y). 헤더 줄 넣을지.
-3. **수치** (코드B): 300m/10분, 심야 22~05시, 콜드 스타트 7일·1km, 단계 상승 10분/30분, 격자 50m.
-4. **Emergency 해제**: 보호자 수동 해제만 할지, 귀가하면 자동 해제할지.
-5. **외출 종료 판정**: 집 반경 50m 안에 들어오면 이번 외출 기록 초기화 — 괜찮은지.
-6. **화면 라이브러리** (지후): Qt / SFML / Dear ImGui 중 뭐 쓸지 → 정해지면 CMakeLists.txt에 추가.
+## 범위 (12/1 팀 결정)
+
+- 서버를 띄우지 않는다. 계정·연동은 한 기기 안에서 화면 흐름만 보여주고, 저장은 메모리 (앱 끄면 데모 계정 상태로).
+- 실제 서비스라면 Firebase 같은 서버로 어르신 폰 GPS → 보호자 폰 푸시 알림. `AccountRepository` 등 인터페이스만 새로 구현하면 됨 (확장 가능성).

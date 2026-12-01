@@ -60,6 +60,8 @@ fun GuardianHomeScreen(
     onTab: (GuardianTab) -> Unit,
     onOpenDemo: () -> Unit,
     mapContent: @Composable () -> Unit = { MockMap(MapVariant.HOME, Modifier.fillMaxSize()) },
+    /** 연결된 어르신 아이디 (AccountSession.linkedElderId) */
+    elderName: String = FakeData.elderId,
 ) {
     GuardianScaffold(GuardianTab.HOME, onTab) {
         Spacer(Modifier.height(4.dp))
@@ -71,7 +73,7 @@ fun GuardianHomeScreen(
                 contentAlignment = Alignment.Center,
             ) { Icon(AdwdIcons.Person, contentDescription = "어르신", tint = AdwdColors.Purple, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(12.dp))
-            Text("${FakeData.elderId} 님", style = AdwdType.TitleScreen.copy(fontSize = AdwdType.TitleScreen.fontSize * (20f / 22f)), color = AdwdColors.Purple, modifier = Modifier.weight(1f))
+            Text("$elderName 님", style = AdwdType.TitleScreen.copy(fontSize = AdwdType.TitleScreen.fontSize * (20f / 22f)), color = AdwdColors.Purple, modifier = Modifier.weight(1f))
             Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onBell), contentAlignment = Alignment.Center) {
                 Icon(AdwdIcons.Bell, contentDescription = "알림", tint = AdwdColors.Purple, modifier = Modifier.size(24.dp))
             }

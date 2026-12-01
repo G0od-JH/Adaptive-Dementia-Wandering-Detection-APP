@@ -15,20 +15,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.adwd.app.data.AlertSettings
 import com.adwd.app.ui.components.AdwdCheckbox
 import com.adwd.app.ui.components.AdwdIcons
 import com.adwd.app.ui.components.GuardianTab
 import com.adwd.app.ui.components.LevelDot
 import com.adwd.app.ui.model.AlertLevel
-import com.adwd.app.ui.model.FakeData
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
@@ -42,16 +40,26 @@ fun SettingsScreen(
     placeCount: Int = 0,
     onHomeLocation: () -> Unit = {},
     onPlaces: () -> Unit = {},
-    /** TODO(민규 User 모델): 저장된 로그인 정보 지우기 */
+    /** 로그인 정보 지우고 02 로그인으로 (ViewModel.logout) */
     onLogout: () -> Unit = {},
+    /** "연결된 어르신" 줄에 보여줄 글 (아이디, 없으면 "연결 안 됨") */
+    linkedElderLabel: String = "연결 안 됨",
+    /** 단계별 알림 (AccountSession, 앱 안 메모리) */
+    settings: AlertSettings = AlertSettings(),
+    onSettingsChange: (AlertSettings) -> Unit = {},
 ) {
     val targets = listOf(
-        AlertLevel.CAUTION to "주의 · 어르신 화면에 귀가 안내",
-        AlertLevel.WARNING to "경고 · 보호자 알림",
-        AlertLevel.EMERGENCY to "긴급 · 실종 신고 정보 만들기",
+        Triple(AlertLevel.CAUTION, "주의 · 어르신 화면에 귀가 안내", settings.notifyCaution),
+        Triple(AlertLevel.WARNING, "경고 · 보호자 알림", settings.notifyWarning),
+        Triple(AlertLevel.EMERGENCY, "긴급 · 실종 신고 정보 만들기", settings.notifyEmergency),
     )
-    // TODO(민규): 설정 저장
-    val enabled = remember { mutableStateListOf(true, true, true) }
+    fun changed(level: AlertLevel, on: Boolean) = onSettingsChange(
+        when (level) {
+            AlertLevel.CAUTION -> settings.copy(notifyCaution = on)
+            AlertLevel.WARNING -> settings.copy(notifyWarning = on)
+            else -> settings.copy(notifyEmergency = on)
+        },
+    )
 
     GuardianScaffold(GuardianTab.SETTINGS, onTab) {
         Spacer(Modifier.height(8.dp))
@@ -62,17 +70,17 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text("단계별로 누구에게 알릴까요", style = AdwdType.BodySmallStrong, color = AdwdColors.Slate)
-            targets.forEachIndexed { i, (level, text) ->
+            targets.forEach { (level, text, on) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LevelDot(level)
                     Spacer(Modifier.width(8.dp))
                     Text(text, style = AdwdType.BodySmall, color = AdwdColors.Purple, modifier = Modifier.weight(1f))
-                    AdwdCheckbox(enabled[i], { enabled[i] = it })
+                    AdwdCheckbox(on, { changed(level, it) })
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
-        SettingRow(AdwdIcons.Link, "연결된 어르신", "${FakeData.elderId} · ${FakeData.linkCodeSpaced}")
+        SettingRow(AdwdIcons.Link, "연결된 어르신", linkedElderLabel)
         SettingRow(AdwdIcons.Home, "어르신 집 위치", "›", onClick = onHomeLocation)
         SettingRow(AdwdIcons.Pin, "자주 가는 장소", "${placeCount}곳 ›", onClick = onPlaces)
         Spacer(Modifier.height(10.dp))

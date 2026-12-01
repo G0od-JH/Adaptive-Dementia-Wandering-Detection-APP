@@ -13,6 +13,9 @@ fun interface AlertCallback {
     fun onAlertChanged(from: Int, to: Int, reasons: Array<String>, x: Double, y: Double, time: String)
 }
 
+/** 보호자가 등록한 자주 가는 장소. C++ wander::KnownPlace 와 같은 모양 (좌표: m, 집 = 0,0) */
+data class KnownPlace(val name: String, val x: Double, val y: Double)
+
 class WanderEngine(callback: AlertCallback) : AutoCloseable {
     private var handle: Long = nativeCreate(callback)
 
@@ -27,6 +30,20 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
 
     /** 3단계 긴급에서 보호자가 "괜찮아요"를 누름 → 정상으로 해제 */
     fun resolve() = nativeResolve(handle)
+
+    /**
+     * 보호자 등록 장소(집 제외)를 엔진에 넘긴다 → AlertEngine::setKnownPlaces.
+     * 학습 전엔 집·등록 장소 중 가장 가까운 곳 기준 1km, 학습 후에도 "익숙한 곳"으로 본다. 부를 때마다 목록 전체를 바꾼다.
+     */
+    fun setKnownPlaces(places: List<KnownPlace>) {
+        check(handle != 0L) { "이미 닫힌 엔진" }
+        nativeSetKnownPlaces(
+            handle,
+            places.map { it.name }.toTypedArray(),
+            places.map { it.x }.toDoubleArray(),
+            places.map { it.y }.toDoubleArray(),
+        )
+    }
 
     /** 지금 쓰는 판단 방식 이름 (콜드 스타트 / 학습 패턴) */
     val strategyName: String get() = nativeStrategyName(handle)
@@ -45,6 +62,7 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
     private external fun nativeUpdate(handle: Long, csvLine: String): Int
     private external fun nativeLastReasons(handle: Long): Array<String>
     private external fun nativeResolve(handle: Long)
+    private external fun nativeSetKnownPlaces(handle: Long, names: Array<String>, xs: DoubleArray, ys: DoubleArray)
     private external fun nativeStrategyName(handle: Long): String
     private external fun nativeLevel(handle: Long): Int
 

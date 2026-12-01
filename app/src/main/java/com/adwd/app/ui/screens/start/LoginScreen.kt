@@ -25,23 +25,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.adwd.app.ui.components.AdwdCheckbox
+import com.adwd.app.data.DemoSeed
+import com.adwd.app.data.LoginResult
 import com.adwd.app.ui.components.AdwdLogo
 import com.adwd.app.ui.components.AdwdTextField
 import com.adwd.app.ui.components.PrimaryButton
-import com.adwd.app.ui.model.FakeData
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
 /**
  * 02 로그인. 보호자와 어르신 모두 각자 계정으로 로그인한다.
- * 계정은 앱 안(로컬 파일)에 저장한다. 서버가 없어서 아이디·비밀번호 찾기는 없다.
+ * 서버 없이 앱 안 메모리에만 계정이 있다 (민규 AccountSession). 그래서 아이디·비밀번호 찾기와
+ * "로그인 상태 유지"는 없고, 앱을 끄면 데모 계정 상태로 돌아간다.
+ * @param onLogin 아이디·비밀번호 확인 (ViewModel.login)
+ * @param onLoggedIn 성공 후 이동. firstLogin = 역할·동의를 아직 안 했으면 true → 03
  */
 @Composable
-fun LoginScreen(onLogin: (firstLogin: Boolean) -> Unit, onSignup: () -> Unit) {
-    var id by rememberSaveable { mutableStateOf(FakeData.guardianId) }
+fun LoginScreen(
+    onLogin: (id: String, password: String) -> LoginResult,
+    onLoggedIn: (firstLogin: Boolean) -> Unit,
+    onSignup: () -> Unit,
+) {
+    var id by rememberSaveable { mutableStateOf(DemoSeed.GUARDIAN_ID) }
     var pw by rememberSaveable { mutableStateOf("") }
-    var keep by rememberSaveable { mutableStateOf(true) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
         Modifier
@@ -63,17 +70,27 @@ fun LoginScreen(onLogin: (firstLogin: Boolean) -> Unit, onSignup: () -> Unit) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            AdwdTextField(id, { id = it }, Modifier.fillMaxWidth(), label = "아이디")
-            AdwdTextField(pw, { pw = it }, Modifier.fillMaxWidth(), label = "비밀번호", isPassword = true)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { keep = !keep }) {
-                AdwdCheckbox(keep, { keep = it })
-                Spacer(Modifier.width(8.dp))
-                Text("로그인 상태 유지", style = AdwdType.BodySmall.copy(fontSize = 14.sp), color = AdwdColors.Slate)
-            }
+            AdwdTextField(id, { id = it; error = null }, Modifier.fillMaxWidth(), label = "아이디")
+            AdwdTextField(pw, { pw = it; error = null }, Modifier.fillMaxWidth(), label = "비밀번호", isPassword = true)
+            error?.let { Text(it, style = AdwdType.BodySmallStrong, color = AdwdColors.Level3) }
+            // 발표 시연용 안내 (서버가 없어서 데모 계정이 앱 안에 들어 있음)
+            Text(
+                "데모 계정: 보호자 ${DemoSeed.GUARDIAN_ID} · 어르신 ${DemoSeed.ELDER_ID} (비밀번호 ${DemoSeed.PASSWORD})",
+                style = AdwdType.Caption, color = AdwdColors.Slate,
+            )
         }
 
-        // TODO(민규 User 모델): 계정 확인. 처음 로그인한 계정이면 true → 03 사용자 선택·동의
-        PrimaryButton("로그인", onClick = { onLogin(true) }, modifier = Modifier.fillMaxWidth(), enabled = id.isNotBlank())
+        PrimaryButton(
+            "로그인",
+            onClick = {
+                when (val r = onLogin(id, pw)) {
+                    is LoginResult.Success -> onLoggedIn(r.account.isFirstLogin)
+                    is LoginResult.Failure -> error = r.message
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = id.isNotBlank() && pw.isNotEmpty(),
+        )
 
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.adwd.app.data.InMemoryAccountRepository
+import com.adwd.app.data.SignUpResult
 import com.adwd.app.ui.components.AdwdTextField
 import com.adwd.app.ui.components.BackHeader
 import com.adwd.app.ui.components.PrimaryButton
@@ -32,13 +34,25 @@ import com.adwd.app.ui.components.SecondaryButton
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
-/** 02-1 회원가입. 아이디 중복 확인 + 비밀번호 확인. 로컬 저장이라 이메일 인증은 없다. */
+/**
+ * 02-1 회원가입. 아이디 중복 확인 + 비밀번호 확인. 서버가 없어서 이메일 인증은 없다.
+ * 규칙: 아이디 공백 없이 3~20자, 비밀번호 4자 이상 (민규 InMemoryAccountRepository).
+ * @param isIdAvailable "중복 확인" (ViewModel.isIdAvailable)
+ * @param onSignUp "가입하기" (ViewModel.signUp). 실패하면 문구를 화면에 보여준다
+ */
 @Composable
-fun SignupScreen(onBack: () -> Unit, onDone: () -> Unit) {
+fun SignupScreen(
+    onBack: () -> Unit,
+    isIdAvailable: (String) -> Boolean,
+    onSignUp: (id: String, password: String, passwordConfirm: String) -> SignUpResult,
+    onDone: () -> Unit,
+) {
     var id by rememberSaveable { mutableStateOf("") }
     var pw by rememberSaveable { mutableStateOf("") }
     var pw2 by rememberSaveable { mutableStateOf("") }
     var idChecked by rememberSaveable { mutableStateOf(false) }
+    /** 중복 확인·가입 실패 문구 */
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
     val pwMatch = pw.isNotEmpty() && pw == pw2
     val okStyle = AdwdType.Label.copy(fontSize = 12.5.sp)
 
@@ -63,21 +77,41 @@ fun SignupScreen(onBack: () -> Unit, onDone: () -> Unit) {
 
             Text("아이디", style = AdwdType.BodySmallStrong, color = AdwdColors.Slate)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AdwdTextField(id, { id = it; idChecked = false }, Modifier.weight(1f))
+                AdwdTextField(id, { id = it; idChecked = false; error = null }, Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                // TODO(민규 User 모델): 저장된 계정 목록에서 중복 확인
-                SecondaryButton("중복 확인", onClick = { idChecked = id.isNotBlank() }, modifier = Modifier.width(82.dp), height = 52.dp, textStyle = AdwdType.BodySmallStrong.copy(fontSize = 14.sp))
+                SecondaryButton(
+                    "중복 확인",
+                    onClick = {
+                        idChecked = isIdAvailable(id)
+                        error = if (idChecked) null else InMemoryAccountRepository.idError(id) ?: "이미 있는 아이디예요"
+                    },
+                    modifier = Modifier.width(82.dp), height = 52.dp, textStyle = AdwdType.BodySmallStrong.copy(fontSize = 14.sp),
+                )
             }
             if (idChecked) Text("사용할 수 있는 아이디예요", style = okStyle, color = AdwdColors.Slate)
 
             Spacer(Modifier.height(8.dp))
-            AdwdTextField(pw, { pw = it }, Modifier.fillMaxWidth(), label = "비밀번호", isPassword = true)
+            AdwdTextField(pw, { pw = it; error = null }, Modifier.fillMaxWidth(), label = "비밀번호 (4자 이상)", isPassword = true)
             Spacer(Modifier.height(8.dp))
-            AdwdTextField(pw2, { pw2 = it }, Modifier.fillMaxWidth(), label = "비밀번호 확인", isPassword = true)
+            AdwdTextField(pw2, { pw2 = it; error = null }, Modifier.fillMaxWidth(), label = "비밀번호 확인", isPassword = true)
             if (pw2.isNotEmpty()) {
                 Text(if (pwMatch) "비밀번호가 같아요" else "비밀번호가 달라요", style = okStyle, color = if (pwMatch) AdwdColors.Slate else AdwdColors.Level3)
             }
         }
-        PrimaryButton("가입하기", onClick = onDone, modifier = Modifier.fillMaxWidth(), enabled = idChecked && pwMatch)
+        error?.let {
+            Text(it, style = okStyle, color = AdwdColors.Level3)
+            Spacer(Modifier.height(8.dp))
+        }
+        PrimaryButton(
+            "가입하기",
+            onClick = {
+                when (val r = onSignUp(id, pw, pw2)) {
+                    is SignUpResult.Success -> onDone()
+                    is SignUpResult.Failure -> error = r.message
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = idChecked && pwMatch,
+        )
     }
 }

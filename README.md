@@ -89,11 +89,13 @@ data/scenario/*.csv (모의 위치 데이터, 설명은 data/README.md)
 app/src/main/cpp/   CMakeLists.txt, wander_jni.cpp (C++ 엔진 ↔ Kotlin 다리)
 app/src/main/java/com/adwd/app/
 ├─ MainActivity.kt
-├─ engine/          WanderEngine (JNI 창구), TrackPoint (CSV 한 줄)
+├─ engine/          WanderEngine (JNI 창구), KnownPlace
+├─ sim/             TrackPoint (CSV 한 줄), MockDataRepository, MockLandmarks
+├─ data/            계정·연동·장소·설정 모델 + 저장소 (AccountSession, Place, LinkCode …)
 └─ ui/
    ├─ theme/        AdwdColors, AdwdType(Pretendard), AdwdTheme
    ├─ components/   아이콘, 로고, 버튼, 경보 배지, 탭바, 입력칸, 모의 지도
-   ├─ model/        AlertLevel(경보 단계 표시용), FakeData
+   ├─ model/        AlertLevel(경보 단계 표시용), PlaceUi(장소 아이콘·지도 좌표), FakeData
    ├─ state/        AdwdViewModel (화면 상태, 경보 수신 입구)
    ├─ navigation/   AdwdNavHost (화면 이동)
    └─ screens/
@@ -112,19 +114,19 @@ app/src/main/java/com/adwd/app/
 |---|---|---|
 | 경보 판단 → 화면 | `src/rule/*.cpp` | JNI 경보 연동 완료; 규칙 변경은 앱에 반영 |
 | 판단 이유 | `ui/state/AlertHistory.kt` | **완료.** 엔진 경보 이벤트를 기록으로 쌓아 05-1 알림 목록·06 경보 상세에 실제 판단 이유·시간순 기록을 표시 |
-| 초기 장소 기반 판단 | `model/Place.kt`, `AdwdViewModel.places` | 보호자가 넣은 집·자주 가는 장소를 콜드 스타트 판단에 쓰기 |
-| 장소 모델 | `model/Place.kt` | 확정된 Place 모델로 바꾸고 저장하기 |
+| 초기 장소 기반 판단 | `data/Place.kt`, `AdwdViewModel` | **완료.** 보호자가 넣은 장소(집 제외)를 `WanderEngine.setKnownPlaces` → `AlertEngine::setKnownPlaces`로 넘김 |
+| 장소 모델 | `data/Place.kt`, `data/PlaceRepository.kt` | **완료.** 좌표는 엔진과 같은 미터(집 = 0,0). 지도 비율 변환은 `ui/model/PlaceUi.kt` |
 | 모의 위치 데이터 | `data/` | **완료.** 정상 30일 + 시나리오 4종 (`data/README.md`). 같은 구역 반복도 콜드 스타트에서 경보가 뜸 (건영 tuning 반영) |
 | 실종 신고 정보 | `screens/guardian/MissingReportScreen.kt` | 지금은 재생 중인 경로로 채움. MissingReportGenerator가 생기면 교체 |
 | 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | 기기 시각 대신 시뮬레이션 시각 |
 | 길 안내 | `screens/elder/ElderGuideScreen.kt` | `GuideStep`(방향, 남은 거리, 힌트) 넣기 |
-| 사용자 및 연결 모델 | `LoginScreen`, `SignupScreen`, `GuardianLinkScreen`, `SettingsScreen` | 로컬 계정 저장, 연결 코드 확인, 설정 저장 |
+| 사용자 및 연결 모델 | `data/AccountSession.kt` 외, `LoginScreen`, `SignupScreen`, `GuardianLinkScreen`, `SettingsScreen` | **완료 (화면 흐름만).** 서버 없이 앱 안 메모리: 앱을 끄면 데모 계정 상태로 돌아감. 데모 계정 `guardian01` / `elder_kim` (비밀번호 `1234`), 연결 코드 `482173` |
 
 거리·시간·심야 시간대 같은 판단 기준은 보호자가 바꾸지 않습니다. `src/config/Thresholds.h`의 상수로 관리합니다.
 
 ## 프로젝트 범위 및 한계
 
-본 프로젝트는 실제 GPS 대신 모의 위치 데이터를 사용하는 수업용 프로토타입입니다. 계정 연동, 판단 이유 표시, 길 안내 등 개발 중인 항목은 위의 개발 현황 표를 참고하세요. 실제 경찰 신고를 자동으로 수행하거나 임상적 안전성을 검증한 서비스가 아닙니다.
+본 프로젝트는 실제 GPS 대신 모의 위치 데이터를 사용하는 수업용 프로토타입입니다. 서버를 띄우지 않아 계정·연동은 한 기기 안에서 화면 흐름만 보여주며, 실제 서비스라면 Firebase 같은 서버로 어르신 폰 위치 → 보호자 폰 푸시 알림을 연결할 수 있습니다 (저장소 인터페이스만 새로 구현). 계정 연동, 판단 이유 표시, 길 안내 등 개발 중인 항목은 위의 개발 현황 표를 참고하세요. 실제 경찰 신고를 자동으로 수행하거나 임상적 안전성을 검증한 서비스가 아닙니다.
 
 ## 팀 구성
 

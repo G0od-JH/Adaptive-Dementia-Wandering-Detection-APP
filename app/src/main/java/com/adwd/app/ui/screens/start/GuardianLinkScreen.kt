@@ -36,16 +36,25 @@ import androidx.compose.ui.unit.dp
 import com.adwd.app.ui.components.AdwdIcons
 import com.adwd.app.ui.components.BackHeader
 import com.adwd.app.ui.components.PrimaryButton
-import com.adwd.app.ui.model.FakeData
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
-/** 04 어르신 연동. 보호자가 어르신 앱의 6자리 연결 코드를 입력한다. */
+/**
+ * 04 어르신 연동. 보호자가 어르신 앱의 6자리 연결 코드를 입력한다.
+ * 서버가 없어서 같은 기기 안의 어르신 계정만 찾는다 (데모 어르신 elder_kim = 482173).
+ * @param findElder 코드로 어르신 아이디 찾기 (ViewModel.findElder), 없으면 null
+ * @param onLink "연결하기" (ViewModel.link), 성공하면 true
+ */
 @Composable
-fun GuardianLinkScreen(onBack: () -> Unit, onLinked: () -> Unit) {
+fun GuardianLinkScreen(
+    onBack: () -> Unit,
+    findElder: (String) -> String?,
+    onLink: (String) -> Boolean,
+    onLinked: () -> Unit,
+) {
     var code by rememberSaveable { mutableStateOf("") }
-    // TODO(민규 연동 모델): 코드로 어르신 계정 찾기. 지금은 FakeData 코드와 같으면 찾은 것으로 본다.
-    val found = code.length == 6 && code == FakeData.linkCode
+    val elderId = if (code.length == 6) findElder(code) else null
+    val found = elderId != null
 
     Column(
         Modifier
@@ -82,14 +91,14 @@ fun GuardianLinkScreen(onBack: () -> Unit, onLinked: () -> Unit) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(if (found) "${FakeData.elderId} 님 계정을 찾았어요" else "이 코드의 계정을 찾지 못했어요", style = AdwdType.BodyStrong, color = AdwdColors.Purple)
+                    Text(if (found) "$elderId 님 계정을 찾았어요" else "이 코드의 계정을 찾지 못했어요", style = AdwdType.BodyStrong, color = AdwdColors.Purple)
                     Text(if (found) "맞으면 연결하기를 눌러주세요" else "어르신 화면의 코드를 다시 확인해 주세요", style = AdwdType.BodySmall, color = AdwdColors.Slate)
                 }
             }
         }
 
         Spacer(Modifier.weight(1f))
-        PrimaryButton("연결하기", onClick = onLinked, modifier = Modifier.fillMaxWidth(), enabled = found)
+        PrimaryButton("연결하기", onClick = { if (onLink(code)) onLinked() }, modifier = Modifier.fillMaxWidth(), enabled = found)
     }
 }
 

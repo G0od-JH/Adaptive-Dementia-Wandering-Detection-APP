@@ -4,6 +4,12 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.adwd.app.data.AccountSession
+import com.adwd.app.data.AlertSettings
+import com.adwd.app.data.LoginResult
+import com.adwd.app.data.Place
+import com.adwd.app.data.SignUpResult
+import com.adwd.app.data.UserRole
 import com.adwd.app.engine.AlertCallback
 import com.adwd.app.engine.WanderEngine
 import com.adwd.app.sim.HOME_RADIUS_M
@@ -11,8 +17,6 @@ import com.adwd.app.sim.MockDataRepository
 import com.adwd.app.sim.TrackPoint
 import com.adwd.app.sim.currentOuting
 import com.adwd.app.ui.model.AlertLevel
-import com.adwd.app.ui.model.Place
-import com.adwd.app.ui.model.SamplePlaces
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +37,6 @@ interface AlertUiListener {
     fun onAlertChanged(level: AlertLevel, reason: String)
 }
 
-enum class UserRole { GUARDIAN, ELDER }
-
 /** 재생 속도. pointsPerSec = 1초에 넣는 모의데이터 줄 수 (1줄 = 1분) */
 enum class SimSpeed(val label: String, val pointsPerSec: Int) { X1("1x", 1), X10("10x", 10), X60("60x", 60) }
 
@@ -54,8 +56,17 @@ const val FALLBACK_DATA_FILE = "sample/2026-11-24.csv"
 private const val TAG = "AdwdViewModel"
 
 data class AdwdUiState(
+    // 로그인·연동 (민규 데이터 모델 AccountSession에서 채움. 서버 없이 앱 안 메모리)
+    /** 로그인한 아이디. 로그아웃 상태면 null */
+    val userId: String? = null,
     val role: UserRole = UserRole.GUARDIAN,
-    val isLinked: Boolean = true,
+    val isLinked: Boolean = false,
+    /** 보호자: 연결된 어르신 아이디 */
+    val linkedElderId: String? = null,
+    /** 어르신: 09 홈에 보여줄 연결 코드 ("482 173") */
+    val myLinkCode: String? = null,
+    /** 08 설정: 단계별 알림 */
+    val alertSettings: AlertSettings = AlertSettings(),
     val level: AlertLevel = AlertLevel.NORMAL,
     val reason: String = "경로 이탈",
     // 11 시뮬레이션 데모 패널
@@ -75,8 +86,8 @@ data class AdwdUiState(
     val engineStatus: String = "",
     /** 시나리오 CSV가 없어서 샘플 1일치로 대신 재생 중이면 true */
     val usingFallbackData: Boolean = false,
-    // 04-1 자주 가는 장소 (콜드 스타트 대비, 보호자가 입력)
-    val places: List<Place> = SamplePlaces.initial,
+    // 04-1 자주 가는 장소 (콜드 스타트 대비, 보호자가 입력). 좌표: m, 집 = 0,0
+    val places: List<Place> = emptyList(),
     /** 05-1 알림 목록 / 06 경보 상세: C++ 엔진이 낸 경보 기록 (최신이 맨 앞) */
     val alertHistory: List<EngineAlert> = emptyList(),
 ) {
@@ -119,7 +130,11 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
 
     private val mockData = MockDataRepository(app.assets)
 
+    /** 계정·연동·장소·설정 (민규 데이터 모델). 앱을 끄면 데모 계정 상태로 돌아간다 */
+    private val session = AccountSession.demo()
+
     init {
+        _state.update { it.copy(places = session.places.all()) }
         loadUsualRoutes()
         loadScenario(_state.value.scenario)
     }
@@ -155,8 +170,55 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
         }
     }
 
-    fun setRole(role: UserRole) = _state.update { it.copy(role = role) }
-    fun setLinked(linked: Boolean) = _state.update { it.copy(isLinked = linked) }
+    // ── 02 로그인 · 02-1 회원가입 · 03 사용자 선택 · 04 연동 · 08 설정 (AccountSession) ──
+
+    /** 02 "로그인". 성공하면 state에 로그인 정보를 채운다 */
+    fun login(id: String, password: String): LoginResult =
+        session.login(id, password).also { if (it is LoginResult.Success) refreshAccount() }
+
+    /** 02-1 "중복 확인" */
+    fun isIdAvailable(id: String): Boolean = session.accounts.isIdAvailable(id)
+
+    /** 02-1 "가입하기" */
+    fun signUp(id: String, password: String, passwordConfirm: String): SignUpResult =
+        session.accounts.signUp(id, password, passwordConfirm)
+
+    /** 03 "시작하기": 역할 + 위치정보 동의 저장 */
+    fun chooseRole(role: UserRole) {
+        session.chooseRole(role)
+        refreshAccount()
+    }
+
+    /** 04: 입력한 코드의 어르신 아이디. 없으면 null */
+    fun findElder(code: String): String? = session.findElder(code)
+
+    /** 04 "연결하기". 성공하면 true */
+    fun link(code: String): Boolean = (session.link(code) != null).also { refreshAccount() }
+
+    fun saveAlertSettings(s: AlertSettings) {
+        session.saveAlertSettings(s)
+        refreshAccount()
+    }
+
+    /** 08 로그아웃: 로그인 정보만 지운다 */
+    fun logout() {
+        session.logout()
+        refreshAccount()
+    }
+
+    private fun refreshAccount() {
+        val acc = session.current
+        _state.update {
+            it.copy(
+                userId = acc?.id,
+                role = acc?.role ?: UserRole.GUARDIAN,
+                isLinked = session.isLinked,
+                linkedElderId = session.linkedElderId(),
+                myLinkCode = session.myLinkCode()?.spaced,
+                alertSettings = session.alertSettings(),
+            )
+        }
+    }
 
     // 데모 패널 조작
     fun setScenario(s: SimScenario) {
@@ -198,6 +260,7 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
             synchronized(this@AdwdViewModel) {
                 engine?.close()
                 engine = if (WanderEngine.isAvailable) WanderEngine(engineCallback) else null
+                engine?.setKnownPlaces(knownPlaces())
                 points = loaded
                 index = 0
             }
@@ -244,15 +307,27 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
         synchronized(this) { engine?.close(); engine = null }
     }
 
-    // 04-1 / 04-2 / 08-1 장소 관리. TODO(민규): 저장소에 저장, 코드B 판단 엔진에 전달
-    fun upsertPlace(place: Place) = _state.update { st ->
-        val id = if (place.id < 0) (st.places.maxOfOrNull { it.id } ?: 0) + 1 else place.id
-        val p = place.copy(id = id)
-        // 집은 하나만: 다른 id의 집이 있으면 빼고, 같은 id는 그 자리에서 바꾼다
-        val kept = st.places.filterNot { p.isHome && it.isHome && it.id != id }
-        val replaced = if (kept.any { it.id == id }) kept.map { if (it.id == id) p else it } else kept + p
-        st.copy(places = replaced.sortedByDescending { it.isHome })
+    // ── 04-1 / 04-2 / 08-1 장소 관리 → PlaceRepository 저장 + C++ 엔진 setKnownPlaces ──
+    // 규칙(집은 하나만, 집은 삭제 불가)은 PlaceRepository가 지킨다
+
+    fun upsertPlace(place: Place) {
+        session.places.upsert(place)
+        placesChanged()
     }
 
-    fun removePlace(id: Int) = _state.update { st -> st.copy(places = st.places.filterNot { it.id == id && !it.isHome }) }
+    fun removePlace(id: Int) {
+        if (session.places.remove(id)) placesChanged()
+    }
+
+    private fun placesChanged() {
+        _state.update { it.copy(places = session.places.all()) }
+        val known = knownPlaces()  // 저장소는 화면 스레드에서만 읽는다
+        viewModelScope.launch(Dispatchers.Default) { synchronized(this@AdwdViewModel) { engine?.setKnownPlaces(known) } }
+    }
+
+    /**
+     * C++ 엔진에 넘길 등록 장소 (AlertEngine::setKnownPlaces). 집은 엔진에서 늘 원점(0,0)이라 뺀다.
+     * 엔진을 새로 만들 때와 장소가 바뀔 때 넘긴다.
+     */
+    private fun knownPlaces() = session.places.all().filterNot { it.isHome }.map { it.toKnownPlace() }
 }

@@ -31,7 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,9 +49,12 @@ import com.adwd.app.ui.components.MockMap
 import com.adwd.app.ui.components.PrimaryButton
 import com.adwd.app.ui.components.SecondaryButton
 import com.adwd.app.ui.components.StatusChip
-import com.adwd.app.ui.model.Place
-import com.adwd.app.ui.model.PlaceType
-import com.adwd.app.ui.model.VisitTime
+import com.adwd.app.data.Place
+import com.adwd.app.data.PlaceType
+import com.adwd.app.data.VisitTime
+import com.adwd.app.ui.model.PlaceMapCoords
+import com.adwd.app.ui.model.icon
+import com.adwd.app.ui.model.positionLabel
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
@@ -142,8 +145,8 @@ private fun PlaceCard(place: Place, onClick: () -> Unit, onRemove: () -> Unit) {
             Text(place.name, style = AdwdType.BodyStrong, color = AdwdColors.Purple)
             val sub = buildList {
                 add(place.type.label)
-                if (place.times.isNotEmpty()) add(VisitTime.entries.filter { it in place.times }.joinToString("·") { it.label })
-                add(place.addressLabel)
+                if (place.visitTimes.isNotEmpty()) add(VisitTime.entries.filter { it in place.visitTimes }.joinToString("·") { it.label })
+                add(place.positionLabel)
             }.joinToString(" · ")
             Text(sub, style = AdwdType.Caption, color = AdwdColors.Slate)
         }
@@ -157,30 +160,40 @@ private fun PlaceCard(place: Place, onClick: () -> Unit, onRemove: () -> Unit) {
     }
 }
 
+/** 장소 지도 가로/세로 비율 (모의 지도 350:260) */
+private val PLACES_MAP_ASPECT: Float = MapVariant.HOME.viewW / MapVariant.HOME.viewH
+
 /**
- * 모의 지도 위에 장소 핀을 찍는다. 지도 비율을 350:260으로 고정해서 x, y(0~1)가 그대로 맞는다.
- * TODO(코드A): 실제 지도 패널로 교체
+ * 모의 지도 위에 장소 핀을 찍는다. 장소 좌표(m, 집 = 0,0)는 [PlaceMapCoords]로 지도 비율로 바꾼다.
+ * 지도 한가운데가 집. 바탕 그림은 장식이고 길 위치는 모의데이터와 맞지 않는다.
+ * @param onTap 누른 위치를 미터 좌표로 넘긴다
  */
 @Composable
 private fun PlacesMap(
     places: List<Place>,
     modifier: Modifier = Modifier,
     highlightId: Int? = null,
-    onTap: ((Float, Float) -> Unit)? = null,
+    onTap: ((Double, Double) -> Unit)? = null,
 ) {
     BoxWithConstraints(
-        modifier.aspectRatio(MapVariant.HOME.viewW / MapVariant.HOME.viewH)
+        modifier.aspectRatio(PLACES_MAP_ASPECT)
             .let { m ->
                 if (onTap == null) m else m.pointerInput(Unit) {
-                    detectTapGestures { o -> onTap(o.x / size.width, o.y / size.height) }
+                    detectTapGestures { o ->
+                        val rx = (o.x / size.width).coerceIn(0.04f, 0.96f)
+                        val ry = (o.y / size.height).coerceIn(0.05f, 0.95f)
+                        val (x, y) = PlaceMapCoords.toMeters(rx, ry, PLACES_MAP_ASPECT)
+                        onTap(x, y)
+                    }
                 }
             },
     ) {
         MockMap(MapVariant.HOME, Modifier.fillMaxSize(), showMarkers = false)
         places.forEach { p ->
             val strong = p.isHome || p.id == highlightId
+            val (rx, ry) = PlaceMapCoords.toRatio(p.x, p.y, PLACES_MAP_ASPECT)
             Box(
-                Modifier.offset(x = maxWidth * p.x - 16.dp, y = maxHeight * p.y - 16.dp).size(32.dp)
+                Modifier.offset(x = maxWidth * rx - 16.dp, y = maxHeight * ry - 16.dp).size(32.dp)
                     .clip(CircleShape).background(AdwdColors.White).padding(3.dp)
                     .clip(CircleShape).background(if (strong) AdwdColors.Purple else AdwdColors.Teal),
                 contentAlignment = Alignment.Center,
@@ -209,12 +222,13 @@ fun PlaceEditScreen(
     val isHome = homeOnly || initial?.isHome == true
     var name by rememberSaveable { mutableStateOf(initial?.name ?: if (isHome) "집" else "") }
     var type by rememberSaveable { mutableStateOf(initial?.type ?: if (isHome) PlaceType.HOME else PlaceType.SENIOR_CENTER) }
-    var times by rememberSaveable { mutableStateOf(initial?.times ?: emptySet()) }
-    var x by rememberSaveable { mutableFloatStateOf(initial?.x ?: 0.5f) }
-    var y by rememberSaveable { mutableFloatStateOf(initial?.y ?: 0.5f) }
-    var picked by rememberSaveable { mutableStateOf(initial != null) }
+    var times by rememberSaveable { mutableStateOf(initial?.visitTimes ?: emptySet()) }
+    // 장소 좌표 (m, 집 = 0,0). 새 집은 기준점(0,0)에서 시작
+    var x by rememberSaveable { mutableDoubleStateOf(initial?.x ?: 0.0) }
+    var y by rememberSaveable { mutableDoubleStateOf(initial?.y ?: 0.0) }
+    var picked by rememberSaveable { mutableStateOf(initial != null || isHome) }
 
-    val draft = Place(initial?.id ?: -1, name.trim(), type, x, y, times)
+    val draft = Place(initial?.id ?: Place.NEW_ID, name.trim(), type, x, y, times)
     val title = when {
         isHome -> "어르신 집 위치"
         initial == null -> "장소 추가"
@@ -237,19 +251,20 @@ fun PlaceEditScreen(
                 places = others.filterNot { it.id == initial?.id } + if (picked) listOf(draft) else emptyList(),
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)),
                 highlightId = draft.id,
-                onTap = { tx, ty -> x = tx.coerceIn(0.04f, 0.96f); y = ty.coerceIn(0.05f, 0.95f); picked = true },
+                onTap = { tx, ty -> x = tx; y = ty; picked = true },
             )
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(AdwdIcons.Pin, contentDescription = null, tint = AdwdColors.Slate, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (picked) draft.addressLabel else "아직 위치를 찍지 않았어요", style = AdwdType.BodySmallStrong, color = AdwdColors.Slate)
+                Text(if (picked) draft.positionLabel else "아직 위치를 찍지 않았어요", style = AdwdType.BodySmallStrong, color = AdwdColors.Slate)
             }
 
             if (isHome) {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "집은 꼭 하나만 둘 수 있어요. 새로 찍으면 기존 위치가 바뀌어요.",
+                    "집은 꼭 하나만 둘 수 있어요. 새로 찍으면 기존 위치가 바뀌어요.\n" +
+                        "모의 데이터에서는 집이 기준점(0, 0)이라 판단은 늘 기준점 기준이에요. 실제 GPS를 쓰면 여기서 정한 위치가 기준이 돼요.",
                     style = AdwdType.BodySmall, color = AdwdColors.Slate,
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AdwdColors.Card).padding(14.dp),
                 )

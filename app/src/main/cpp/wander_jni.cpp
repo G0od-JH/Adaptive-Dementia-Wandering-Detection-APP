@@ -138,6 +138,35 @@ Java_com_adwd_app_engine_WanderEngine_nativeResolve(JNIEnv* env, jobject /*thiz*
     s->listener.setEnv(nullptr);
 }
 
+// 보호자 등록 장소 -> AlertEngine::setKnownPlaces (민규 데이터 모델 Place 의 이름·좌표, 집 제외)
+JNIEXPORT void JNICALL
+Java_com_adwd_app_engine_WanderEngine_nativeSetKnownPlaces(JNIEnv* env, jobject /*thiz*/, jlong handle,
+                                                           jobjectArray names, jdoubleArray xs, jdoubleArray ys) {
+    Session* s = session(handle);
+    const jsize n = env->GetArrayLength(names);
+    if (env->GetArrayLength(xs) != n || env->GetArrayLength(ys) != n) {
+        throwJava(env, "java/lang/IllegalArgumentException", "장소 이름·좌표 개수가 다름");
+        return;
+    }
+    std::vector<jdouble> vx(static_cast<size_t>(n)), vy(static_cast<size_t>(n));
+    env->GetDoubleArrayRegion(xs, 0, n, vx.data());
+    env->GetDoubleArrayRegion(ys, 0, n, vy.data());
+    std::vector<wander::KnownPlace> places;
+    places.reserve(static_cast<size_t>(n));
+    for (jsize i = 0; i < n; ++i) {
+        auto js = static_cast<jstring>(env->GetObjectArrayElement(names, i));
+        const char* chars = env->GetStringUTFChars(js, nullptr);
+        places.push_back({std::string(chars), vx[static_cast<size_t>(i)], vy[static_cast<size_t>(i)]});
+        env->ReleaseStringUTFChars(js, chars);
+        env->DeleteLocalRef(js);
+    }
+    try {
+        s->engine.setKnownPlaces(std::move(places));
+    } catch (const std::invalid_argument& e) {
+        throwJava(env, "java/lang/IllegalArgumentException", e.what());
+    }
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_adwd_app_engine_WanderEngine_nativeStrategyName(JNIEnv* env, jobject /*thiz*/, jlong handle) {
     return env->NewStringUTF(session(handle)->engine.strategy().name().c_str());
