@@ -45,25 +45,42 @@ interface LinkRepository {
     fun unlink(guardianId: String): Boolean
 }
 
-/** 메모리 저장 구현. [fixedCodes]: 데모용으로 미리 정해 둔 코드 (어르신 id → 코드) */
-class InMemoryLinkRepository(
+/**
+ * 기기 안 저장 구현 (코드와 연결을 [store]에 저장 → 앱을 껐다 켜도 같은 코드).
+ * [fixedCodes]: 데모용으로 미리 정해 둔 코드 (어르신 id → 코드). 이미 저장된 코드가 있으면 그쪽이 우선.
+ */
+class LocalLinkRepository(
+    private val store: KeyValueStore = MemoryStore(),
     private val random: Random = Random.Default,
     fixedCodes: Map<String, LinkCode> = emptyMap(),
 ) : LinkRepository {
 
-    private val codes = fixedCodes.toMutableMap()   // elderId → code
-    private val links = mutableMapOf<String, Link>()  // guardianId → link
+    private val codes = mutableMapOf<String, LinkCode>()   // elderId → code
+    private val links = mutableMapOf<String, Link>()       // guardianId → link
 
     init {
+        Rows.decode(store.get(KEY_CODES)).forEach { r ->
+            if (r.size >= 2) LinkCode.parse(r[1])?.let { codes[r[0]] = it }
+        }
+        Rows.decode(store.get(KEY_LINKS)).forEach { r ->
+            val at = r.getOrNull(2)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+            if (r.size >= 3 && at != null) links[r[0]] = Link(r[1], r[0], at)
+        }
+        fixedCodes.forEach { (elder, code) ->
+            if (elder !in codes && code !in codes.values) codes[elder] = code
+        }
         require(codes.values.toSet().size == codes.size) { "어르신마다 코드가 달라야 함" }
+        save()
     }
 
     override fun codeFor(elderId: String): LinkCode =
-        codes.getOrPut(elderId) {
+        codes[elderId] ?: run {
             var c: LinkCode
             do {
                 c = LinkCode(random.nextInt(0, 1_000_000).toString().padStart(6, '0'))
             } while (c in codes.values)
+            codes[elderId] = c
+            save()
             c
         }
 
@@ -71,12 +88,25 @@ class InMemoryLinkRepository(
 
     override fun link(code: LinkCode, guardianId: String, at: LocalDateTime): Link {
         val elderId = requireNotNull(findElderId(code)) { "이 코드의 계정을 찾지 못했어요" }
-        return Link(elderId, guardianId, at).also { links[guardianId] = it }
+        return Link(elderId, guardianId, at).also {
+            links[guardianId] = it
+            save()
+        }
     }
 
     override fun linkOfGuardian(guardianId: String): Link? = links[guardianId]
 
     override fun guardiansOf(elderId: String): List<Link> = links.values.filter { it.elderId == elderId }
 
-    override fun unlink(guardianId: String): Boolean = links.remove(guardianId) != null
+    override fun unlink(guardianId: String): Boolean = (links.remove(guardianId) != null).also { if (it) save() }
+
+    private fun save() {
+        store.put(KEY_CODES, Rows.encode(codes.map { (elder, code) -> listOf(elder, code.value) }))
+        store.put(KEY_LINKS, Rows.encode(links.values.map { listOf(it.guardianId, it.elderId, it.linkedAt.toString()) }))
+    }
+
+    private companion object {
+        const val KEY_CODES = "link.codes"
+        const val KEY_LINKS = "link.links"
+    }
 }

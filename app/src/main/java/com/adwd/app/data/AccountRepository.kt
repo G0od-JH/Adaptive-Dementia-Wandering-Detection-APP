@@ -25,10 +25,14 @@ interface AccountRepository {
     fun find(id: String): UserAccount?
 }
 
-/** 메모리 저장 구현 (앱이 켜져 있는 동안만 남음) */
-class InMemoryAccountRepository : AccountRepository {
+/**
+ * 기기 안 저장 구현. [store]가 [PrefsStore]면 앱을 껐다 켜도 남고, [MemoryStore]면 메모리에만 있다.
+ * 바뀔 때마다 계정 목록 전체를 다시 쓴다 (계정 수가 적어서 충분).
+ */
+class LocalAccountRepository(private val store: KeyValueStore = MemoryStore()) : AccountRepository {
 
-    private val accounts = mutableMapOf<String, UserAccount>()
+    private val accounts: MutableMap<String, UserAccount> =
+        Rows.decode(store.get(KEY)).mapNotNull(UserAccount::fromRow).associateBy { it.id }.toMutableMap()
 
     override fun isIdAvailable(id: String): Boolean = idError(id) == null && id.trim() !in accounts
 
@@ -42,6 +46,7 @@ class InMemoryAccountRepository : AccountRepository {
             else -> {
                 val acc = UserAccount.create(key, password)
                 accounts[key] = acc
+                save()
                 SignUpResult.Success(acc)
             }
         }
@@ -52,12 +57,18 @@ class InMemoryAccountRepository : AccountRepository {
 
     override fun chooseRole(id: String, role: UserRole, agreedAt: LocalDateTime): UserAccount {
         val acc = requireNotNull(accounts[id]) { "없는 계정: $id" }
-        return acc.withRole(role, agreedAt).also { accounts[id] = it }
+        return acc.withRole(role, agreedAt).also {
+            accounts[id] = it
+            save()
+        }
     }
 
     override fun find(id: String): UserAccount? = accounts[id]
 
+    private fun save() = store.put(KEY, Rows.encode(accounts.values.map { it.toRow() }))
+
     companion object {
+        private const val KEY = "accounts"
         const val ID_MIN = 3
         const val ID_MAX = 20
         const val PW_MIN = 4
@@ -65,7 +76,7 @@ class InMemoryAccountRepository : AccountRepository {
         /** 아이디 규칙에 어긋나면 화면 문구, 맞으면 null */
         fun idError(id: String): String? {
             val t = id.trim()
-            return if (t.length in ID_MIN..ID_MAX && t.none { it.isWhitespace() }) null
+            return if (t.length in ID_MIN..ID_MAX && t.none { it.isWhitespace() || it.isISOControl() }) null
             else "아이디는 공백 없이 $ID_MIN~${ID_MAX}자로 만들어 주세요"
         }
     }

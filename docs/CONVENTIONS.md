@@ -41,7 +41,7 @@
       engine/        WanderEngine, AlertCallback, KnownPlace (JNI 창구)        (지후)
       sim/           TrackPoint, MockTrackParser, MockDataRepository, MockLandmarks (금진)
       data/          계정·연동·장소·설정 모델 + 저장소                          (민규)
-      ui/            화면 15개, AdwdViewModel, 지도 패널(MapPanel = 금진)       (지후)
+      ui/            화면 14개, AdwdViewModel, 경보 기록(AlertHistory), 지도 패널(MapPanel = 금진) (지후)
   app/src/test/      Kotlin 단위 테스트 (data 모델)                             (민규)
   data/              모의데이터 CSV: normal/ 30일, scenario/ 4종, sample/       (금진)
   tools/gen_mock.py  모의데이터 생성기                                          (금진)
@@ -78,7 +78,7 @@
 - 값 묶음은 `data class` (불변, 바꿀 땐 `copy`). 정해진 선택지는 `enum class`
 - 화면(Composable)은 상태를 직접 저장하지 않고 `AdwdViewModel`의 `state`를 읽고 콜백으로 알림
 - 데이터 모델(`data/`)은 화면 라이브러리(Compose)를 import 하지 않음 → 아이콘·지도 좌표 변환은 `ui/model/PlaceUi.kt`
-- 저장은 저장소 **인터페이스**로만 (`PlaceRepository` 등). 지금 구현은 메모리 (서버 없음, 12/1 결정)
+- 저장은 저장소 **인터페이스**로만 (`PlaceRepository` 등). 구현은 `Local…Repository` + `KeyValueStore` (앱 = `PrefsStore` 기기 안 저장, 테스트 = `MemoryStore`). 서버 없음 (12/1 결정)
 - 좌표는 엔진과 같은 **미터, 집 = (0, 0), x 동쪽 · y 북쪽**. 화면 비율(0~1)로 바꾸는 건 화면 쪽에서만
 - 엔진 호출(`WanderEngine`)은 `synchronized(viewModel)` 안에서 (재생 스레드와 겹치지 않게)
 - 주석·화면 문구 한국어 OK. 남은 일은 `// TODO(담당자): 내용`

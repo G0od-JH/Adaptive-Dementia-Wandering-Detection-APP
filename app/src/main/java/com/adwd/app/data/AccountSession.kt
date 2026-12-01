@@ -10,11 +10,13 @@ sealed class LoginResult {
 
 /**
  * 지금 로그인한 사람 기준으로 저장소 4개를 묶어 화면에 주는 창구 (ViewModel이 하나 들고 있음).
- * 화면은 저장소 인터페이스만 알고, 어디에 저장되는지(지금은 메모리)는 모른다.
+ * 화면은 저장소 인터페이스만 알고, 어디에 저장되는지(앱: 기기 안 SharedPreferences)는 모른다.
  *
- * 범위 (12/1 팀 결정): 서버를 띄우지 않는다. 계정·연동은 한 기기 안에서 화면 흐름만 보여주고,
- * 앱을 끄면 처음 상태(데모 계정)로 돌아간다. 실제 서비스라면 Firebase 같은 서버에서
- * 어르신 폰 위치 → 보호자 폰 푸시로 연결한다 (확장 가능성, 보고서 9장).
+ * 범위 (12/1 팀 결정): 서버를 띄우지 않는다. 계정·연결·장소·설정·로그인 상태는 이 기기 안에만 저장되고
+ * (앱을 껐다 켜도 남음, 직접 로그아웃하기 전엔 로그인 유지), 어르신·보호자 계정은 같은 기기 안에서 연결된다.
+ * 실제 서비스라면 Firebase 같은 서버에서 어르신 폰 위치 → 보호자 폰 푸시로 연결한다 (확장 가능성, 보고서 9장).
+ *
+ * @param sessionStore 로그인한 아이디를 남겨 두는 곳 (null이면 로그인 상태를 저장하지 않음)
  */
 class AccountSession(
     val accounts: AccountRepository,
@@ -22,9 +24,14 @@ class AccountSession(
     val places: PlaceRepository,
     val settings: SettingsRepository,
     private val clock: () -> LocalDateTime = LocalDateTime::now,
+    private val sessionStore: KeyValueStore? = null,
 ) {
-    var current: UserAccount? = null
-        private set
+    /** 지금 로그인한 계정. 저장된 로그인이 있으면 그 계정으로 시작 (앱을 다시 켜도 로그인 유지) */
+    var current: UserAccount? = sessionStore?.get(KEY_SESSION)?.let { accounts.find(it) }
+        private set(value) {
+            field = value
+            sessionStore?.put(KEY_SESSION, value?.id)
+        }
 
     val isLoggedIn: Boolean get() = current != null
 
@@ -33,6 +40,12 @@ class AccountSession(
         current = acc
         return LoginResult.Success(acc)
     }
+
+    /** 02-1 "가입하기": 가입되면 바로 로그인까지 (→ 03 역할 선택·동의 화면으로) */
+    fun signUpAndLogin(id: String, password: String, passwordConfirm: String): SignUpResult =
+        accounts.signUp(id, password, passwordConfirm).also {
+            if (it is SignUpResult.Success) current = it.account
+        }
 
     /** 08 로그아웃: 로그인 정보만 지운다 (계정·연결·장소는 그대로) */
     fun logout() {
@@ -80,17 +93,28 @@ class AccountSession(
     private fun requireLoggedIn(): UserAccount = checkNotNull(current) { "로그인하지 않음" }
 
     companion object {
-        /** 메모리 저장소 + 데모 계정으로 시작 ([DemoSeed]) */
-        fun demo(clock: () -> LocalDateTime = LocalDateTime::now): AccountSession {
-            val accounts = InMemoryAccountRepository()
-            val links = InMemoryLinkRepository(fixedCodes = mapOf(DemoSeed.ELDER_ID to LinkCode(DemoSeed.LINK_CODE)))
-            val now = clock()
-            DemoSeed.accounts.forEach { (id, role) ->
-                accounts.signUp(id, DemoSeed.PASSWORD, DemoSeed.PASSWORD)
-                accounts.chooseRole(id, role, now)
+        private const val KEY_SESSION = "session.userId"
+        private const val KEY_SEEDED = "demo.seeded"
+
+        /**
+         * [store]에 저장된 데이터로 시작. 처음 실행이면(저장된 게 없으면) 데모 계정·연결·장소를 넣어 둔다 ([DemoSeed]).
+         * 앱은 [PrefsStore], 테스트는 [MemoryStore]를 넘긴다.
+         */
+        fun open(store: KeyValueStore, clock: () -> LocalDateTime = LocalDateTime::now): AccountSession {
+            val firstRun = store.get(KEY_SEEDED) == null
+            val accounts = LocalAccountRepository(store)
+            val links = LocalLinkRepository(store, fixedCodes = mapOf(DemoSeed.ELDER_ID to LinkCode(DemoSeed.LINK_CODE)))
+            if (firstRun) {
+                val now = clock()
+                DemoSeed.accounts.forEach { (id, role) ->
+                    accounts.signUp(id, DemoSeed.PASSWORD, DemoSeed.PASSWORD)
+                    accounts.chooseRole(id, role, now)
+                }
+                links.link(LinkCode(DemoSeed.LINK_CODE), DemoSeed.GUARDIAN_ID, now)
+                store.put(KEY_SEEDED, "1")
             }
-            links.link(LinkCode(DemoSeed.LINK_CODE), DemoSeed.GUARDIAN_ID, now)
-            return AccountSession(accounts, links, InMemoryPlaceRepository(DemoSeed.places), InMemorySettingsRepository(), clock)
+            val places = LocalPlaceRepository(store, DemoSeed.places)
+            return AccountSession(accounts, links, places, LocalSettingsRepository(store), clock, sessionStore = store)
         }
     }
 }

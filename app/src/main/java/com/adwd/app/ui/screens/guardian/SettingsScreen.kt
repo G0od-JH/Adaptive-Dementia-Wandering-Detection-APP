@@ -44,7 +44,7 @@ fun SettingsScreen(
     onLogout: () -> Unit = {},
     /** "연결된 어르신" 줄에 보여줄 글 (아이디, 없으면 "연결 안 됨") */
     linkedElderLabel: String = "연결 안 됨",
-    /** 단계별 알림 (AccountSession, 앱 안 메모리) */
+    /** 단계별 알림 (AccountSession, 기기 안 저장) */
     settings: AlertSettings = AlertSettings(),
     onSettingsChange: (AlertSettings) -> Unit = {},
 ) {

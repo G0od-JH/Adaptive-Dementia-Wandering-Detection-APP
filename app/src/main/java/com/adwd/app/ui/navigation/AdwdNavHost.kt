@@ -74,6 +74,19 @@ fun AdwdNavHost(
         }
     }
 
+    /**
+     * 로그인된 상태에서 갈 곳: 역할·동의 전이면 03, 연결 안 된 보호자면 04, 아니면 각자 홈.
+     * 로그인·가입 직후엔 state 가 아직 안 바뀌었을 수 있어서 vm.state.value 로 읽는다.
+     */
+    fun goAfterLogin() {
+        val st = vm.state.value
+        when {
+            st.needsOnboarding -> nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } }
+            st.role == UserRole.GUARDIAN && !st.isLinked -> nav.navigate(Routes.LINK) { popUpTo(0) { inclusive = true } }
+            else -> goHomeOf(st.role)
+        }
+    }
+
     fun onTab(tab: GuardianTab) {
         val route = when (tab) {
             GuardianTab.HOME -> Routes.G_HOME
@@ -91,18 +104,16 @@ fun AdwdNavHost(
         // ── 시작 · 로그인 · 연동 ──
         composable(Routes.SPLASH) {
             SplashScreen(onFinished = {
-                // 서버·파일 저장이 없어서 앱을 새로 켜면 늘 로그아웃 상태 (이미 로그인돼 있으면 바로 홈)
-                if (state.userId != null) goHomeOf(state.role)
+                // 로그인 상태는 기기 안에 저장됨 → 직접 로그아웃하기 전엔 앱을 다시 켜도 바로 이어서
+                if (vm.state.value.userId != null) goAfterLogin()
                 else nav.navigate(Routes.LOGIN) { popUpTo(Routes.SPLASH) { inclusive = true } }
             })
         }
         composable(Routes.LOGIN) {
             LoginScreen(
                 onLogin = vm::login,
-                onLoggedIn = { firstLogin ->
-                    // login() 직후라 state.role 이 아직 안 바뀌었을 수 있어서 vm.state.value 로 읽는다
-                    if (firstLogin) nav.navigate(Routes.ONBOARDING) else goHomeOf(vm.state.value.role)
-                },
+                // 역할 선택·동의(03)는 가입할 때 한다. 가입만 하고 03을 안 끝낸 계정만 여기서 03으로
+                onLoggedIn = { goAfterLogin() },
                 onSignup = { nav.navigate(Routes.SIGNUP) },
             )
         }
@@ -111,7 +122,8 @@ fun AdwdNavHost(
                 onBack = { nav.popBackStack() },
                 isIdAvailable = vm::isIdAvailable,
                 onSignUp = vm::signUp,
-                onDone = { nav.popBackStack() },
+                // 가입되면 바로 로그인된 상태 → 03 역할 선택·동의
+                onDone = { nav.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } } },
             )
         }
         composable(Routes.ONBOARDING) {

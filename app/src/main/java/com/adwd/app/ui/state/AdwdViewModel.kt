@@ -1,6 +1,7 @@
 package com.adwd.app.ui.state
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,6 +9,7 @@ import com.adwd.app.data.AccountSession
 import com.adwd.app.data.AlertSettings
 import com.adwd.app.data.LoginResult
 import com.adwd.app.data.Place
+import com.adwd.app.data.PrefsStore
 import com.adwd.app.data.SignUpResult
 import com.adwd.app.data.UserRole
 import com.adwd.app.engine.AlertCallback
@@ -55,10 +57,15 @@ const val FALLBACK_DATA_FILE = "sample/2026-11-24.csv"
 
 private const val TAG = "AdwdViewModel"
 
+/** 계정·연결·장소·설정·로그인 상태를 저장하는 SharedPreferences 파일 이름 */
+private const val PREFS_NAME = "adwd_data"
+
 data class AdwdUiState(
-    // 로그인·연동 (민규 데이터 모델 AccountSession에서 채움. 서버 없이 앱 안 메모리)
-    /** 로그인한 아이디. 로그아웃 상태면 null */
+    // 로그인·연동 (민규 데이터 모델 AccountSession에서 채움. 서버 없이 기기 안 저장)
+    /** 로그인한 아이디. 로그아웃 상태면 null (앱을 다시 켜도 직접 로그아웃하기 전엔 유지) */
     val userId: String? = null,
+    /** 로그인은 했지만 03 역할 선택·동의를 아직 안 했으면 true */
+    val needsOnboarding: Boolean = false,
     val role: UserRole = UserRole.GUARDIAN,
     val isLinked: Boolean = false,
     /** 보호자: 연결된 어르신 아이디 */
@@ -130,11 +137,12 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
 
     private val mockData = MockDataRepository(app.assets)
 
-    /** 계정·연동·장소·설정 (민규 데이터 모델). 앱을 끄면 데모 계정 상태로 돌아간다 */
-    private val session = AccountSession.demo()
+    /** 계정·연동·장소·설정·로그인 상태 (민규 데이터 모델). 기기 안(SharedPreferences)에 저장 */
+    private val session = AccountSession.open(PrefsStore(app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)))
 
     init {
         _state.update { it.copy(places = session.places.all()) }
+        refreshAccount()  // 저장된 로그인이 있으면 그대로 이어서
         loadUsualRoutes()
         loadScenario(_state.value.scenario)
     }
@@ -179,9 +187,9 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
     /** 02-1 "중복 확인" */
     fun isIdAvailable(id: String): Boolean = session.accounts.isIdAvailable(id)
 
-    /** 02-1 "가입하기" */
+    /** 02-1 "가입하기": 가입되면 바로 로그인 → 03 역할 선택·동의로 */
     fun signUp(id: String, password: String, passwordConfirm: String): SignUpResult =
-        session.accounts.signUp(id, password, passwordConfirm)
+        session.signUpAndLogin(id, password, passwordConfirm).also { if (it is SignUpResult.Success) refreshAccount() }
 
     /** 03 "시작하기": 역할 + 위치정보 동의 저장 */
     fun chooseRole(role: UserRole) {
@@ -211,6 +219,7 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
         _state.update {
             it.copy(
                 userId = acc?.id,
+                needsOnboarding = acc?.isFirstLogin ?: false,
                 role = acc?.role ?: UserRole.GUARDIAN,
                 isLinked = session.isLinked,
                 linkedElderId = session.linkedElderId(),

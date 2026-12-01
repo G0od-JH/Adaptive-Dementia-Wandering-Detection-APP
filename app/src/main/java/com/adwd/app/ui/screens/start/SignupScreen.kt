@@ -25,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.adwd.app.data.InMemoryAccountRepository
+import com.adwd.app.data.LocalAccountRepository
 import com.adwd.app.data.SignUpResult
 import com.adwd.app.ui.components.AdwdTextField
 import com.adwd.app.ui.components.BackHeader
@@ -36,7 +36,7 @@ import com.adwd.app.ui.theme.AdwdType
 
 /**
  * 02-1 회원가입. 아이디 중복 확인 + 비밀번호 확인. 서버가 없어서 이메일 인증은 없다.
- * 규칙: 아이디 공백 없이 3~20자, 비밀번호 4자 이상 (민규 InMemoryAccountRepository).
+ * 규칙: 아이디 공백 없이 3~20자, 비밀번호 4자 이상 (민규 LocalAccountRepository).
  * @param isIdAvailable "중복 확인" (ViewModel.isIdAvailable)
  * @param onSignUp "가입하기" (ViewModel.signUp). 실패하면 문구를 화면에 보여준다
  */
@@ -83,7 +83,7 @@ fun SignupScreen(
                     "중복 확인",
                     onClick = {
                         idChecked = isIdAvailable(id)
-                        error = if (idChecked) null else InMemoryAccountRepository.idError(id) ?: "이미 있는 아이디예요"
+                        error = if (idChecked) null else LocalAccountRepository.idError(id) ?: "이미 있는 아이디예요"
                     },
                     modifier = Modifier.width(82.dp), height = 52.dp, textStyle = AdwdType.BodySmallStrong.copy(fontSize = 14.sp),
                 )

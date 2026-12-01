@@ -9,7 +9,7 @@ enum class UserRole(val label: String) { GUARDIAN("보호자"), ELDER("어르신
 /**
  * 앱 안 계정 (02 로그인, 02-1 회원가입, 03 사용자 선택·동의).
  * 비밀번호는 원문을 두지 않고 해시만 둔다. 해시는 밖에서 못 읽고 [checkPassword]로만 확인한다 (캡슐화).
- * 서버가 없어서 계정은 이 기기 안에서만 쓰인다 (Firebase 등 서버 연동은 확장 과제).
+ * 서버가 없어서 계정은 이 기기 안에만 저장된다 (Firebase 등 서버 연동은 확장 과제).
  */
 class UserAccount private constructor(
     val id: String,
@@ -29,8 +29,20 @@ class UserAccount private constructor(
 
     override fun toString(): String = "UserAccount(id=$id, role=$role)"
 
+    /** 저장용 한 줄 (비밀번호는 해시만). 저장소 안에서만 쓴다 */
+    internal fun toRow(): List<String> =
+        listOf(id, passwordHash, role?.name.orEmpty(), locationAgreedAt?.toString().orEmpty())
+
     companion object {
         fun create(id: String, rawPassword: String): UserAccount = UserAccount(id, hash(id, rawPassword))
+
+        /** [toRow]로 저장한 한 줄 → 계정. 형식이 틀리면 null (그 줄은 무시) */
+        internal fun fromRow(row: List<String>): UserAccount? {
+            if (row.size < 4 || row[0].isEmpty() || row[1].isEmpty()) return null
+            val role = UserRole.entries.firstOrNull { it.name == row[2] }
+            val agreed = row[3].takeIf { it.isNotEmpty() }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+            return UserAccount(row[0], row[1], role, agreed)
+        }
 
         /** 아이디를 섞은(salt) SHA-256 */
         private fun hash(id: String, raw: String): String =

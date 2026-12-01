@@ -1,4 +1,4 @@
-# 클래스 다이어그램 (12/1 기준 main + 데이터 모델 PR, 민규)
+# 클래스 다이어그램 (12/2 기준 main + 경보 기록 PR #8 + 데이터 모델 PR #7, 민규)
 
 > 구조: 판단은 **C++ 엔진**(레포 루트 `src/`, namespace `wander`), 화면은 **Kotlin 안드로이드 앱**(`app/`). 둘은 **JNI**로 연결.
 > 그림 1 = C++ 엔진, 그림 2 = JNI 다리 + Kotlin 앱. 노션에 붙일 땐 `/code` 블록 언어를 **Mermaid**로.
@@ -318,15 +318,43 @@ class AdwdViewModel {
 class AdwdUiState {
   <<Kotlin data class>>
   +userId: String?
+  +needsOnboarding: Boolean
   +role: UserRole
   +isLinked: Boolean
   +level: AlertLevel
   +track: List~TrackPoint~
   +places: List~Place~
   +alertSettings: AlertSettings
+  +alertHistory: List~EngineAlert~
 }
+class EngineAlert {
+  <<Kotlin data class>>
+  +id: Int
+  +events: List~EngineAlertEvent~
+  +track: List~TrackPoint~
+  +isOpen: Boolean
+  +level: AlertLevel
+}
+class EngineAlertEvent {
+  <<Kotlin data class>>
+  +time: String
+  +from: Int
+  +to: Int
+  +reasons: List~String~
+}
+class AlertHistory {
+  <<Kotlin object>>
+  +add(list, event, ...) List~EngineAlert~
+  +toRecord(EngineAlert) AlertRecord
+  +toDetail(EngineAlert) AlertDetail
+  +parse(reasons) Parsed
+}
+AdwdUiState o-- EngineAlert
+EngineAlert *-- EngineAlertEvent
+AlertHistory ..> EngineAlert
+AdwdViewModel ..> AlertHistory : 엔진 콜백마다 기록
 class Screens {
-  <<Kotlin Compose 화면 15개>>
+  <<Kotlin Compose 화면 14개>>
 }
 AdwdViewModel *-- WanderEngine
 AdwdViewModel *-- AlertCallback : engineCallback
@@ -341,6 +369,7 @@ class AccountSession {
   <<Kotlin>>
   +current: UserAccount?
   +login(id, pw) LoginResult
+  +signUpAndLogin(id, pw, pw2) SignUpResult
   +logout()
   +chooseRole(UserRole) UserAccount
   +myLinkCode() LinkCode?
@@ -348,7 +377,7 @@ class AccountSession {
   +findElder(code) String?
   +link(code) Link?
   +alertSettings() AlertSettings
-  +demo()$ AccountSession
+  +open(KeyValueStore)$ AccountSession
 }
 class UserAccount {
   <<Kotlin>>
@@ -444,14 +473,33 @@ class SignUpResult {
 class LoginResult {
   <<sealed class>>
 }
-class InMemoryAccountRepository
-class InMemoryLinkRepository
-class InMemoryPlaceRepository
-class InMemorySettingsRepository
-AccountRepository <|.. InMemoryAccountRepository
-LinkRepository <|.. InMemoryLinkRepository
-PlaceRepository <|.. InMemoryPlaceRepository
-SettingsRepository <|.. InMemorySettingsRepository
+class LocalAccountRepository
+class LocalLinkRepository
+class LocalPlaceRepository
+class LocalSettingsRepository
+class KeyValueStore {
+  <<interface>>
+  +get(key) String?
+  +put(key, value)
+}
+class PrefsStore {
+  <<Kotlin>>
+  -prefs: SharedPreferences
+}
+class MemoryStore {
+  <<Kotlin 테스트용>>
+}
+AccountRepository <|.. LocalAccountRepository
+LinkRepository <|.. LocalLinkRepository
+PlaceRepository <|.. LocalPlaceRepository
+SettingsRepository <|.. LocalSettingsRepository
+KeyValueStore <|.. PrefsStore
+KeyValueStore <|.. MemoryStore
+LocalAccountRepository ..> KeyValueStore
+LocalLinkRepository ..> KeyValueStore
+LocalPlaceRepository ..> KeyValueStore
+LocalSettingsRepository ..> KeyValueStore
+AccountSession ..> KeyValueStore : 로그인 유지
 AccountSession o-- AccountRepository
 AccountSession o-- LinkRepository
 AccountSession o-- PlaceRepository
@@ -479,7 +527,7 @@ SettingsRepository ..> AlertSettings
 | AlertEngine | 등록 장소 | `vector<KnownPlace>` 값으로 보관, `setProfile` 때 새 프로필에 다시 붙임 |
 | JNI Session | AlertEngine, JniAlertListener | 값으로 가짐. Kotlin `WanderEngine`은 Session 주소(`handle`)만 들고 `close()`에서 지움 |
 | AdwdViewModel | WanderEngine, AccountSession | 시나리오 바꿀 때마다 엔진 새로 만들고 등록 장소 다시 넘김 |
-| AccountSession | 저장소 4개 | 인터페이스로만 앎. 지금은 `InMemory…` 구현 (앱 끄면 사라짐) |
+| AccountSession | 저장소 4개 | 인터페이스로만 앎. 지금은 `Local…` 구현 + `PrefsStore`(기기 안 SharedPreferences) |
 | 그 외 (LocationPoint, Trajectory, PatternProfile, 결과 struct, Kotlin data class) | | 값으로 복사 / `const&`로 전달 / 불변 |
 
 ## 폴더 / 담당
@@ -496,7 +544,7 @@ SettingsRepository ..> AlertSettings
 | `app/.../engine` | WanderEngine, AlertCallback, KnownPlace | 지후 |
 | `app/.../sim`, `ui/components/MapPanel` | TrackPoint, MockTrackParser, MockDataRepository, MockLandmarks, MapPanel, MapViewport | 금진 |
 | `app/.../data` | AccountSession, UserAccount, Place, LinkCode, AlertSettings, 저장소 4개 | 민규 |
-| `app/.../ui` | AdwdViewModel, 화면 15개, PlaceUi(장소 아이콘·지도 좌표) | 지후 (PlaceUi 민규) |
+| `app/.../ui` | AdwdViewModel, Compose 화면 14개(피그마 19프레임), AlertHistory, PlaceUi(장소 아이콘·지도 좌표) | 지후 (PlaceUi 민규) |
 | `data/`, `tools/gen_mock.py` | 모의데이터 CSV (정상 30일 + 시나리오 4종) | 금진 |
 
 ## 패턴 대응 (보고서·발표용)
@@ -507,7 +555,7 @@ SettingsRepository ..> AlertSettings
 | Strategy | `DetectionStrategy` ← ColdStart / LearnedPattern | 학습 7일 미만이면 집·등록 장소 1km + 심야 + 반복 배회, 이후 학습 기준으로 자동 전환 |
 | State | `AlertState` ← 4단계 | 단계별 전이 규칙을 각 클래스가 가짐 (if문 덩어리 제거) |
 | Observer | `AlertEngine` → `AlertListener` ← `JniAlertListener` → Kotlin `AlertCallback` | 엔진은 화면을 모름. 앱은 구독만 함 |
-| 인터페이스 분리 | `AccountRepository` 등 ← `InMemory…` | 화면은 저장 방식을 모름. 나중에 파일·서버 저장으로 바꿔도 화면 코드는 그대로 |
+| 인터페이스 분리 | `AccountRepository` 등 ← `Local…`, `KeyValueStore` ← `PrefsStore` / `MemoryStore` | 화면은 저장 방식을 모름. 테스트는 메모리, 앱은 기기 저장, 나중에 서버 저장으로 바꿔도 화면 코드는 그대로 |
 | 캡슐화·불변 | `UserAccount.passwordHash`(private), `LocationPoint`·`PatternProfile`·Kotlin data class | 비밀번호 원문 없음, 값이 생긴 뒤 안 바뀜 |
 
 ## 경보 단계 전이
@@ -525,5 +573,5 @@ SettingsRepository ..> AlertSettings
 
 ## 범위 (12/1 팀 결정)
 
-- 서버를 띄우지 않는다. 계정·연동은 한 기기 안에서 화면 흐름만 보여주고, 저장은 메모리 (앱 끄면 데모 계정 상태로).
+- 서버를 띄우지 않는다. 계정·연결·장소·설정·로그인 상태는 기기 안(SharedPreferences)에 저장 → 앱을 껐다 켜도 남고, 직접 로그아웃하기 전엔 로그인 유지. 어르신·보호자 계정은 같은 기기 안에서 연결.
 - 실제 서비스라면 Firebase 같은 서버로 어르신 폰 GPS → 보호자 폰 푸시 알림. `AccountRepository` 등 인터페이스만 새로 구현하면 됨 (확장 가능성).

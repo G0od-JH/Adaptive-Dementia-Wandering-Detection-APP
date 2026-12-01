@@ -35,10 +35,10 @@ import com.adwd.app.ui.theme.AdwdType
 
 /**
  * 02 로그인. 보호자와 어르신 모두 각자 계정으로 로그인한다.
- * 서버 없이 앱 안 메모리에만 계정이 있다 (민규 AccountSession). 그래서 아이디·비밀번호 찾기와
- * "로그인 상태 유지"는 없고, 앱을 끄면 데모 계정 상태로 돌아간다.
+ * 서버 없이 계정은 이 기기 안에 저장된다 (민규 AccountSession). 그래서 아이디·비밀번호 찾기는 없다.
+ * 로그인 상태는 항상 유지된다 (직접 로그아웃하기 전엔 앱을 다시 켜도 그대로) → 따로 "로그인 상태 유지" 체크는 없음.
  * @param onLogin 아이디·비밀번호 확인 (ViewModel.login)
- * @param onLoggedIn 성공 후 이동. firstLogin = 역할·동의를 아직 안 했으면 true → 03
+ * @param onLoggedIn 성공 후 이동. firstLogin = 역할·동의를 아직 안 했으면 true (가입 후 03을 안 끝낸 계정)
  */
 @Composable
 fun LoginScreen(

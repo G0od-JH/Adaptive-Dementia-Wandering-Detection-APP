@@ -40,7 +40,7 @@ ADWD는 치매 어르신의 평소 이동 경로와 외출 시간대를 활용�
 
 ## 사용자 인터페이스
 
-- Kotlin + Jetpack Compose 기반 화면 15개 및 화면 이동
+- Kotlin + Jetpack Compose 기반 화면 14개(피그마 프레임 19개) 및 화면 이동
 - Figma 디자인 시스템을 기반으로 색상 및 타이포그래피를 구성합니다.
 - 일부 화면은 모의 표시 데이터(`ui/model/FakeData.kt`)를 사용하며, 위치 시뮬레이션은 CSV 데이터를 재생합니다.
 
@@ -120,13 +120,13 @@ app/src/main/java/com/adwd/app/
 | 실종 신고 정보 | `screens/guardian/MissingReportScreen.kt` | 지금은 재생 중인 경로로 채움. MissingReportGenerator가 생기면 교체 |
 | 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | 기기 시각 대신 시뮬레이션 시각 |
 | 길 안내 | `screens/elder/ElderGuideScreen.kt` | `GuideStep`(방향, 남은 거리, 힌트) 넣기 |
-| 사용자 및 연결 모델 | `data/AccountSession.kt` 외, `LoginScreen`, `SignupScreen`, `GuardianLinkScreen`, `SettingsScreen` | **완료 (화면 흐름만).** 서버 없이 앱 안 메모리: 앱을 끄면 데모 계정 상태로 돌아감. 데모 계정 `guardian01` / `elder_kim` (비밀번호 `1234`), 연결 코드 `482173` |
+| 사용자 및 연결 모델 | `data/AccountSession.kt` 외, `LoginScreen`, `SignupScreen`, `GuardianLinkScreen`, `SettingsScreen` | **완료.** 서버 없이 기기 안 저장(SharedPreferences): 앱을 껐다 켜도 계정·연결·장소·설정이 남고, 직접 로그아웃하기 전엔 로그인 유지. 가입하면 바로 역할 선택·동의(03)로. 데모 계정 `guardian01` / `elder_kim` (비밀번호 `1234`), 연결 코드 `482173` |
 
 거리·시간·심야 시간대 같은 판단 기준은 보호자가 바꾸지 않습니다. `src/config/Thresholds.h`의 상수로 관리합니다.
 
 ## 프로젝트 범위 및 한계
 
-본 프로젝트는 실제 GPS 대신 모의 위치 데이터를 사용하는 수업용 프로토타입입니다. 서버를 띄우지 않아 계정·연동은 한 기기 안에서 화면 흐름만 보여주며, 실제 서비스라면 Firebase 같은 서버로 어르신 폰 위치 → 보호자 폰 푸시 알림을 연결할 수 있습니다 (저장소 인터페이스만 새로 구현). 계정 연동, 판단 이유 표시, 길 안내 등 개발 중인 항목은 위의 개발 현황 표를 참고하세요. 실제 경찰 신고를 자동으로 수행하거나 임상적 안전성을 검증한 서비스가 아닙니다.
+본 프로젝트는 실제 GPS 대신 모의 위치 데이터를 사용하는 수업용 프로토타입입니다. 서버를 띄우지 않아 계정·연동은 한 기기 안에 저장되며, 실제 서비스라면 Firebase 같은 서버로 어르신 폰 위치 → 보호자 폰 푸시 알림을 연결할 수 있습니다 (저장소 인터페이스만 새로 구현). 계정 연동, 판단 이유 표시, 길 안내 등 개발 중인 항목은 위의 개발 현황 표를 참고하세요. 실제 경찰 신고를 자동으로 수행하거나 임상적 안전성을 검증한 서비스가 아닙니다.
 
 ## 팀 구성
 
