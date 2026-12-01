@@ -35,13 +35,16 @@ import com.adwd.app.ui.model.FakeData
 import com.adwd.app.ui.theme.AdwdColors
 import com.adwd.app.ui.theme.AdwdType
 
-/** 05-1 알림 목록(경보 기록). 지금 상태 + 단계별 필터 + 날짜별 기록. 기록을 누르면 06 경보 상세. */
+/**
+ * 05-1 알림 목록(경보 기록). 지금 상태 + 단계별 필터 + 날짜별 기록. 기록을 누르면 06 경보 상세.
+ * records = C++ 엔진이 낸 경보 기록 (AdwdUiState.alertHistory → AlertHistory.toRecord)
+ */
 @Composable
 fun AlertListScreen(
     currentLevel: AlertLevel,
     onOpen: (id: Int) -> Unit,
     onTab: (GuardianTab) -> Unit,
-    records: List<FakeData.AlertRecord> = FakeData.alertRecords,
+    records: List<FakeData.AlertRecord> = emptyList(),
 ) {
     var filter by rememberSaveable { mutableStateOf<Int?>(null) }
     val shown = records.filter { filter == null || it.level.step == filter }
@@ -74,7 +77,10 @@ fun AlertListScreen(
                 items(list, key = { it.id }) { r -> RecordRow(r) { onOpen(r.id) } }
             }
             if (shown.isEmpty()) item {
-                Text("이 단계의 기록이 없어요", style = AdwdType.BodySmall, color = AdwdColors.Slate, modifier = Modifier.padding(top = 24.dp))
+                Text(
+                    if (records.isEmpty()) "아직 경보 기록이 없어요" else "이 단계의 기록이 없어요",
+                    style = AdwdType.BodySmall, color = AdwdColors.Slate, modifier = Modifier.padding(top = 24.dp),
+                )
             }
         }
     }

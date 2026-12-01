@@ -35,6 +35,7 @@ import com.adwd.app.ui.screens.start.OnboardingScreen
 import com.adwd.app.ui.screens.start.SignupScreen
 import com.adwd.app.ui.screens.start.SplashScreen
 import com.adwd.app.ui.state.AdwdViewModel
+import com.adwd.app.ui.state.AlertHistory
 import com.adwd.app.ui.state.UserRole
 
 /** 화면 번호는 피그마 Screen 페이지와 같다. */
@@ -141,6 +142,7 @@ fun AdwdNavHost(
         composable(Routes.G_ALERTS) {
             AlertListScreen(
                 currentLevel = state.level,
+                records = state.alertHistory.map(AlertHistory::toRecord),
                 onOpen = { id -> nav.navigate("${Routes.G_DETAIL}/$id") },
                 onTab = ::onTab,
             )
@@ -150,15 +152,20 @@ fun AdwdNavHost(
             arguments = listOf(navArgument("id") { type = NavType.IntType }),
         ) { entry ->
             val id = entry.arguments?.getInt("id") ?: 0
+            // id 0 = 지금 울리는 경보 (보호자 홈에서 들어올 때). 엔진 기록이 없으면(데모 패널 수동 전환) 예시 화면
+            val record = if (id == 0) state.openAlert else state.alertHistory.firstOrNull { it.id == id }
+            val recordTrack = record?.let { if (it.isOpen) currentOuting(state.track) else it.track }
+                ?: currentOuting(state.track)
             AlertDetailScreen(
-                detail = FakeData.alertDetails[id] ?: FakeData.alertDetails.getValue(0),
+                detail = record?.let(AlertHistory::toDetail) ?: FakeData.alertDetails.getValue(0),
                 onBack = { nav.popBackStack() },
                 onMissingReport = { nav.navigate(Routes.G_MISSING) },
                 onDismiss = { vm.dismissAlert(); nav.popBackStack() },
                 mapContent = { accent ->
                     MapPanel(
-                        MapPanelMode.DEVIATION, currentOuting(state.track), Modifier.fillMaxSize(),
-                        current = state.current, usualRoutes = state.usualRoutes, accent = accent,
+                        MapPanelMode.DEVIATION, recordTrack, Modifier.fillMaxSize(),
+                        current = if (record == null || record.isOpen) state.current else recordTrack.lastOrNull(),
+                        usualRoutes = state.usualRoutes, accent = accent,
                     )
                 },
             )

@@ -55,8 +55,8 @@ object FakeData {
     )
 
     /**
-     * 기록 id → 상세. id 0은 "지금 울리고 있는 경보"(보호자 홈에서 들어올 때).
-     * TODO(코드B): 판단 엔진이 남긴 기록으로 교체
+     * 화면 예시용 상세. 실제 화면은 C++ 엔진 기록(ui/state/AlertHistory.kt)을 쓰고,
+     * 데모 패널에서 단계를 수동으로 바꿔서 엔진 기록이 없을 때만 0번을 보여준다.
      */
     val alertDetails: Map<Int, AlertDetail> = mapOf(
         0 to AlertDetail(AlertLevel.WARNING, "경로 이탈", routeWarningReasons, routeWarningTimeline, resolved = null),
