@@ -18,6 +18,7 @@
 #include "alert/AlertEngine.h"
 #include "alert/AlertListener.h"
 #include "model/LocationPoint.h"
+#include "pattern/FrequencyPatternLearner.h"
 #include "pattern/PatternProfile.h"
 
 namespace {
@@ -165,6 +166,32 @@ Java_com_adwd_app_engine_WanderEngine_nativeSetKnownPlaces(JNIEnv* env, jobject 
     } catch (const std::invalid_argument& e) {
         throwJava(env, "java/lang/IllegalArgumentException", e.what());
     }
+}
+
+// 정상 생활 기록(하루치 CSV 파일 내용 여러 개)으로 패턴 학습 -> AlertEngine::setProfile. 담당: 건영(코드B)
+// 7일 이상이면 학습 패턴 전략, 적으면 콜드 스타트 그대로. 바뀐 전략 이름을 돌려준다.
+// 등록 장소(setKnownPlaces)는 setProfile 안에서 다시 붙으므로 순서 상관없음.
+JNIEXPORT jstring JNICALL
+Java_com_adwd_app_engine_WanderEngine_nativeLearn(JNIEnv* env, jobject /*thiz*/, jlong handle,
+                                                  jobjectArray dayCsvTexts) {
+    Session* s = session(handle);
+    const jsize n = env->GetArrayLength(dayCsvTexts);
+    std::vector<std::string> days;
+    days.reserve(static_cast<size_t>(n));
+    for (jsize i = 0; i < n; ++i) {
+        auto js = static_cast<jstring>(env->GetObjectArrayElement(dayCsvTexts, i));
+        const char* chars = env->GetStringUTFChars(js, nullptr);
+        days.emplace_back(chars);
+        env->ReleaseStringUTFChars(js, chars);
+        env->DeleteLocalRef(js);
+    }
+    try {
+        s->engine.setProfile(wander::FrequencyPatternLearner().learnFromCsv(days));
+    } catch (const std::invalid_argument& e) {
+        throwJava(env, "java/lang/IllegalArgumentException", e.what());
+        return nullptr;
+    }
+    return env->NewStringUTF(s->engine.strategy().name().c_str());
 }
 
 JNIEXPORT jstring JNICALL

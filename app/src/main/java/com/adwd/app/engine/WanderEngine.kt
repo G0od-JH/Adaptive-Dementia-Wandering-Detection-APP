@@ -45,6 +45,17 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
         )
     }
 
+    /**
+     * 정상 생활 기록으로 평소 패턴을 학습시킨다 → C++ FrequencyPatternLearner → AlertEngine::setProfile.
+     * [dayCsvTexts]: 하루치 CSV 파일 내용 그대로 (예: assets의 data/normal/*.csv 30개를 readText 한 것, 헤더 줄 있어도 됨).
+     * 7일 이상이면 "학습 패턴", 그보다 적으면 "콜드 스타트(기본 기준)" 그대로. 바뀐 전략 이름을 돌려준다.
+     * CSV 형식이 틀리면 몇 번째 날·줄인지 담은 IllegalArgumentException.
+     */
+    fun learn(dayCsvTexts: List<String>): String {
+        check(handle != 0L) { "이미 닫힌 엔진" }
+        return nativeLearn(handle, dayCsvTexts.toTypedArray())
+    }
+
     /** 지금 쓰는 판단 방식 이름 (콜드 스타트 / 학습 패턴) */
     val strategyName: String get() = nativeStrategyName(handle)
 
@@ -63,6 +74,7 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
     private external fun nativeLastReasons(handle: Long): Array<String>
     private external fun nativeResolve(handle: Long)
     private external fun nativeSetKnownPlaces(handle: Long, names: Array<String>, xs: DoubleArray, ys: DoubleArray)
+    private external fun nativeLearn(handle: Long, dayCsvTexts: Array<String>): String
     private external fun nativeStrategyName(handle: Long): String
     private external fun nativeLevel(handle: Long): Int
 

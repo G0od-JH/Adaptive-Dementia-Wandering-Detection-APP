@@ -33,7 +33,7 @@ void AlertEngine::setStrategy(std::unique_ptr<DetectionStrategy> strategy) {
 Judgement AlertEngine::update(const LocationPoint& p) {
     if (p.distanceFromHome() <= thresholds::kHomeRadiusM) {
         outing_.clear();
-        clearMute();  // 귀가 = 경보 끄기 끝, 다음 외출부터 다시 감시
+        mutedUntil_.reset();  // 귀가 = 해제 후 조용히 끝, 다음 외출부터 다시 감시
     } else {
         outing_.add(p);
     }
@@ -67,41 +67,21 @@ Judgement AlertEngine::update(const LocationPoint& p) {
     return j;
 }
 
-bool AlertEngine::elderOk(const LocationPoint& at) {
-    if (state_->level() != AlertLevel::Caution) return false;
-    forceNormal(at, "어르신이 '괜찮아요'를 누름 (" + std::to_string(thresholds::kElderOkSnooze / minutes(1)) +
-                         "분간 알림 끔)");
-    mutedUntil_ = at.time().plus(thresholds::kElderOkSnooze);
-    return true;
-}
-
-void AlertEngine::guardianKnownOuting(const LocationPoint& at) {
-    forceNormal(at, "보호자가 '알고 있는 외출'로 확인 (귀가할 때까지 알림 끔)");
-    mutedUntilHome_ = true;
-}
-
 void AlertEngine::resolve(const LocationPoint& at) {
-    forceNormal(at, "보호자 확인으로 해제 (" + std::to_string(thresholds::kGuardianResolveQuiet / minutes(1)) +
-                         "분간 알림 끔, 귀가하면 다시 감시)");
-    mutedUntil_ = at.time().plus(thresholds::kGuardianResolveQuiet);
-}
-
-bool AlertEngine::isMuted(SimTime now) const {
-    return mutedUntilHome_ || (mutedUntil_ && now < *mutedUntil_);
-}
-
-void AlertEngine::forceNormal(const LocationPoint& at, const std::string& reason) {
     const AlertLevel from = state_->level();
     state_ = std::make_unique<NormalState>();
     abnormalSince_.reset();
+    mutedUntil_ = at.time().plus(thresholds::kGuardianResolveQuiet);
     if (from != AlertLevel::Normal) {
+        const std::string reason = "보호자 확인으로 해제 (" +
+                                   std::to_string(thresholds::kGuardianResolveQuiet / minutes(1)) +
+                                   "분간 알림 끔, 귀가하면 다시 감시)";
         fire(AlertEvent{at.time(), from, AlertLevel::Normal, {reason}, at});
     }
 }
 
-void AlertEngine::clearMute() {
-    mutedUntil_.reset();
-    mutedUntilHome_ = false;
+bool AlertEngine::isMuted(SimTime now) const {
+    return mutedUntil_ && now < *mutedUntil_;
 }
 
 void AlertEngine::addListener(AlertListener* listener) {
