@@ -47,7 +47,7 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
 
     /**
      * 정상 생활 기록으로 평소 패턴을 학습시킨다 → C++ FrequencyPatternLearner → AlertEngine::setProfile.
-     * [dayCsvTexts]: 하루치 CSV 파일 내용 그대로 (예: assets의 data/normal/*.csv 30개를 readText 한 것, 헤더 줄 있어도 됨).
+     * [dayCsvTexts]: 하루치 CSV 파일 내용 그대로 (예: assets의 data/normal 폴더 csv 30개를 readText 한 것, 헤더 줄 있어도 됨).
      * 7일 이상이면 "학습 패턴", 그보다 적으면 "콜드 스타트(기본 기준)" 그대로. 바뀐 전략 이름을 돌려준다.
      * CSV 형식이 틀리면 몇 번째 날·줄인지 담은 IllegalArgumentException.
      */
