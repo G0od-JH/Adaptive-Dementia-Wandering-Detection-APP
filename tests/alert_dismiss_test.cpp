@@ -1,4 +1,4 @@
-// 경보 끄기 3종(어르신 괜찮아요 / 알고 있는 외출 / 보호자 해제) + 등록 장소 테스트. 작성: 건영
+// 보호자 해제 후 조용히 + 등록 장소 + 콜드 스타트 반복 배회 테스트. 작성: 건영
 #undef NDEBUG
 #include <cassert>
 #include <iostream>
@@ -23,44 +23,6 @@ const SimTime t0 = SimTime::of(2026, 11, 24, 10, 0);
 // 콜드 스타트에서 집 1.2km 지점에 계속 서 있음 -> 매 분 이상
 LocationPoint farAt(int minute) { return LocationPoint(t0.plus(minutes(minute)), 1200, 0); }
 LocationPoint homeAt(int minute) { return LocationPoint(t0.plus(minutes(minute)), 0, 0); }
-
-void testElderOk() {
-    AlertEngine engine(PatternProfile::coldStart());
-    engine.update(farAt(0));
-    assert(engine.level() == AlertLevel::Caution);
-
-    assert(engine.elderOk(farAt(1)));                 // 주의에서 괜찮아요 -> 정상
-    assert(engine.level() == AlertLevel::Normal);
-    for (int m = 2; m < 16; ++m) {                    // 15분 동안은 이상이어도 안 울림
-        Judgement j = engine.update(farAt(m));
-        assert(j.muted && j.isAbnormal() && engine.level() == AlertLevel::Normal);
-    }
-    engine.update(farAt(16));                         // 15분 지나면 다시 주의
-    assert(engine.level() == AlertLevel::Caution);
-
-    engine.update(farAt(26));                         // 경고 단계에선 괜찮아요 불가
-    assert(engine.level() == AlertLevel::Warning);
-    assert(!engine.elderOk(farAt(27)) && engine.level() == AlertLevel::Warning);
-}
-
-void testGuardianKnownOuting() {
-    AlertEngine engine(PatternProfile::coldStart());
-    Recorder rec;
-    engine.addListener(&rec);
-    engine.update(farAt(0));
-    engine.update(farAt(10));
-    assert(engine.level() == AlertLevel::Warning);
-
-    engine.guardianKnownOuting(farAt(11));            // 어느 단계든 -> 정상
-    assert(engine.level() == AlertLevel::Normal && rec.events.back().to == AlertLevel::Normal);
-    for (int m = 12; m < 120; m += 5) {               // 귀가 전까지 몇 시간이든 안 울림
-        engine.update(farAt(m));
-        assert(engine.level() == AlertLevel::Normal);
-    }
-    engine.update(homeAt(120));                       // 귀가
-    engine.update(farAt(130));                        // 다음 외출은 다시 감시
-    assert(engine.level() == AlertLevel::Caution && !engine.isMuted(t0.plus(minutes(130))));
-}
 
 void testResolveQuietThenHome() {
     AlertEngine engine(PatternProfile::coldStart());
@@ -119,10 +81,8 @@ void testColdStartCatchesLoop() {
 
 int main() {
     testColdStartCatchesLoop();
-    testElderOk();
-    testGuardianKnownOuting();
     testResolveQuietThenHome();
     testKnownPlacesSurviveSetProfile();
-    std::cout << "경보 끄기·등록 장소 테스트 통과\n";
+    std::cout << "보호자 해제·등록 장소 테스트 통과\n";
     return 0;
 }

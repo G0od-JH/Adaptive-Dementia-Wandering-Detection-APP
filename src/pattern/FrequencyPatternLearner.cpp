@@ -4,6 +4,9 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -85,6 +88,30 @@ PatternProfile FrequencyPatternLearner::learn(const std::vector<Trajectory>& pas
                                : percentile(outingDurations, thresholds::kTypicalOutingPercentile);
 
     return PatternProfile(n, std::move(usualCells), usualHours, typical);
+}
+
+PatternProfile FrequencyPatternLearner::learnFromCsv(const std::vector<std::string>& dayCsvTexts) const {
+    std::vector<Trajectory> days;
+    days.reserve(dayCsvTexts.size());
+    for (std::size_t d = 0; d < dayCsvTexts.size(); ++d) {
+        Trajectory day;
+        std::istringstream in(dayCsvTexts[d]);
+        std::string line;
+        int lineNo = 0;
+        while (std::getline(in, line)) {
+            ++lineNo;
+            if (!line.empty() && line.back() == '\r') line.pop_back();  // 윈도우 줄바꿈
+            if (line.empty() || line.rfind("time,", 0) == 0) continue;   // 빈 줄·헤더
+            try {
+                day.add(LocationPoint::fromCsv(line));
+            } catch (const std::invalid_argument& e) {
+                throw std::invalid_argument("학습 데이터 " + std::to_string(d + 1) + "번째 날 " +
+                                            std::to_string(lineNo) + "번째 줄: " + e.what());
+            }
+        }
+        if (!day.empty()) days.push_back(std::move(day));
+    }
+    return learn(days);
 }
 
 }  // namespace wander

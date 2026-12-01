@@ -77,6 +77,7 @@ class PatternLearner {
 }
 class FrequencyPatternLearner {
   +learn(vector~Trajectory~) PatternProfile
+  +learnFromCsv(vector~string~) PatternProfile
 }
 PatternLearner <|-- FrequencyPatternLearner
 PatternLearner ..> PatternProfile : creates
@@ -146,11 +147,8 @@ class AlertEngine {
   -optional~SimTime~ abnormalSince_
   -vector~KnownPlace~ knownPlaces_
   -optional~SimTime~ mutedUntil_
-  -bool mutedUntilHome_
   -vector~AlertListener*~ listeners_
   +update(LocationPoint) Judgement
-  +elderOk(LocationPoint) bool
-  +guardianKnownOuting(LocationPoint)
   +resolve(LocationPoint)
   +isMuted(SimTime) bool
   +setKnownPlaces(vector~KnownPlace~)
@@ -158,8 +156,6 @@ class AlertEngine {
   +setStrategy(unique_ptr~DetectionStrategy~)
   +addListener(AlertListener*)
   +removeListener(AlertListener*)
-  -forceNormal(LocationPoint, string)
-  -clearMute()
 }
 class Judgement {
   <<struct>>
@@ -235,6 +231,7 @@ class WanderEngine {
   +update(TrackPoint) Int
   +resolve()
   +setKnownPlaces(List~KnownPlace~)
+  +learn(List~String~) String
   +lastReasons() List~String~
   +strategyName: String
   +level: Int
@@ -568,8 +565,8 @@ SettingsRepository ..> AlertSettings
 | 주의·경고 | 정상 복귀 | 정상 | 자동 해제 |
 | 긴급 | 보호자 해제(`resolve`)만 | 정상 | 집에 와도 자동 해제 X |
 
-경보 끄기 3종 (건영 PR #3): 어르신 "괜찮아요" `elderOk` (주의에서만, 15분) / 보호자 "알고 있는 외출" `guardianKnownOuting` (귀가까지) / 보호자 해제 `resolve` (30분). 끈 동안은 `Judgement.muted = true`, 집 50m 안에 들어오면 모두 풀림.
-앱 연결 현황: `resolve`, `setKnownPlaces` 연결됨 / `elderOk`, `guardianKnownOuting`, 학습 프로필(`setProfile`)은 아직 JNI 없음.
+경보 끄기: 보호자 해제 `resolve` 하나만 (긴급은 이것만 가능). 해제 후 30분은 다시 안 울림(`Judgement.muted = true`), 그 전에 집 50m 안에 들어오면 바로 다시 감시. (어르신 "괜찮아요"·"알고 있는 외출"은 앱에서 안 써서 12/2 삭제, 건영)
+앱 연결 현황: `resolve`, `setKnownPlaces`, 학습(`learn` → `FrequencyPatternLearner::learnFromCsv` → `setProfile`) 모두 JNI 연결됨.
 
 ## 범위 (12/1 팀 결정)
 

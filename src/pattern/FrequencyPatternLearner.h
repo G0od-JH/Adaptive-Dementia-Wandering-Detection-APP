@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 #include "pattern/PatternLearner.h"
 
 namespace wander {
@@ -13,6 +16,10 @@ class FrequencyPatternLearner : public PatternLearner {
 public:
     // pastDays: 하루 = Trajectory 1개 (그날 위치 기록 전체, 집에 있는 시간 포함)
     PatternProfile learn(const std::vector<Trajectory>& pastDays) const override;
+
+    // 하루치 CSV 파일 내용(문자열) 여러 개로 학습. 앱이 data/normal/*.csv를 그대로 넘길 때 사용.
+    // 헤더 줄(time,x,y)과 빈 줄은 건너뜀. 형식이 틀린 줄이 있으면 몇 번째 날·줄인지 담아 std::invalid_argument
+    PatternProfile learnFromCsv(const std::vector<std::string>& dayCsvTexts) const;
 };
 
 }  // namespace wander

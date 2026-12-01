@@ -36,10 +36,8 @@ constexpr double kGridCellM = 50.0;
 constexpr Seconds kCautionToWarning = minutes(10);
 constexpr Seconds kWarningToEmergency = minutes(30);
 
-// 경보 끄기 (집에 도착하면 셋 다 바로 풀리고 다시 감시)
-constexpr Seconds kElderOkSnooze = minutes(15);          // 어르신 "괜찮아요" (주의 단계에서만)
-constexpr Seconds kGuardianResolveQuiet = minutes(30);   // 보호자 "찾았어요" 해제 후
-// 보호자 "알고 있는 외출"은 시간 제한 없이 귀가할 때까지
+// 보호자 "괜찮아요" 해제 후 다시 울리지 않는 시간 (그 전에 집에 도착하면 바로 다시 감시)
+constexpr Seconds kGuardianResolveQuiet = minutes(30);
 
 // 패턴 학습 (FrequencyPatternLearner)
 constexpr double kUsualCellMinDayRatio = 0.2;   // 학습 기간 중 이 비율 이상의 날에 지나간 셀 = 평소 동선

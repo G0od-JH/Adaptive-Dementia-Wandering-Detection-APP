@@ -3,6 +3,7 @@
 #include <array>
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -188,6 +189,34 @@ void testLearner() {
     assert(p.typicalOutingDuration() >= minutes(18) && p.typicalOutingDuration() <= minutes(20));
 }
 
+// 앱이 넘기는 하루치 CSV 문자열로 학습 (헤더·윈도우 줄바꿈 포함)
+void testLearnFromCsv() {
+    FrequencyPatternLearner learner;
+    std::vector<std::string> days;
+    for (int d = 1; d <= 8; ++d) {
+        std::string csv = "time,x,y\r\n";
+        const std::string date = "2026-10-0" + std::to_string(d);
+        for (int m = 0; m < 30; ++m) {  // 10:00부터 30분 동안 동쪽으로 걸음
+            const std::string mm = (m < 10 ? "0" : "") + std::to_string(m);
+            csv += date + "T10:" + mm + ":00," + std::to_string(20 * m) + ",0\r\n";
+        }
+        csv += date + "T10:30:00,0,0\r\n\r\n";
+        days.push_back(csv);
+    }
+    const PatternProfile p = learner.learnFromCsv(days);
+    assert(p.learnedDays() == 8 && p.isReliable() && p.isUsualOutingHour(10));
+
+    // 형식 틀린 줄 -> 몇 번째 날·줄인지 알려주는 예외
+    days[2] += "2026-10-03T11:00:00,abc,0\n";
+    bool threw = false;
+    try {
+        learner.learnFromCsv(days);
+    } catch (const std::invalid_argument& e) {
+        threw = std::string(e.what()).find("3번째 날") != std::string::npos;
+    }
+    assert(threw);
+}
+
 }  // namespace
 
 int main() {
@@ -197,6 +226,7 @@ int main() {
     testRepetitiveLoop();
     testLongOuting();
     testLearner();
+    testLearnFromCsv();
     std::cout << "규칙·학습기 테스트 통과\n";
     return 0;
 }

@@ -87,7 +87,8 @@
 - 위치 1개 → 판단: C++ `Judgement j = engine.update(point);` / Kotlin `engine.update(trackPoint)`
 - 단계 바뀔 때 알림: C++ `AlertListener` 상속 → `engine.addListener(&리스너)` / 앱은 JNI가 `AlertCallback`으로 넘겨줌
   - 엔진은 리스너를 **소유하지 않음** → 리스너가 먼저 없어지면 `removeListener` 먼저
-- 경보 끄기: `elderOk`(어르신, 주의에서만 15분) / `guardianKnownOuting`(보호자, 귀가까지) / `resolve`(보호자, 30분)
+- 경보 끄기: `resolve`(보호자 해제, 30분 조용히, 귀가하면 바로 다시 감시) 하나만
+- 패턴 학습: Kotlin `engine.learn(하루치 CSV 문자열 목록)` → C++ `FrequencyPatternLearner::learnFromCsv` → `setProfile` (7일 이상이면 학습 패턴 전략)
 - 보호자 등록 장소: `engine.setKnownPlaces(목록)` (집 제외, 미터 좌표) → Kotlin `Place.toKnownPlace()`
 - 규칙 추가: `Rule` 상속 → Strategy 생성자에서 `addRule(std::make_unique<새규칙>())` (엔진 수정 X)
 - 엔진 헤더(.h)나 JNI 함수 바꿀 땐 **단톡에 먼저 공유** → `docs/class-diagram.md`도 같이 갱신
