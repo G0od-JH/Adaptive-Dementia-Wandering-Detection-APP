@@ -185,6 +185,29 @@ AlertEngine "1" o-- "*" AlertListener
 AlertEngine ..> Judgement : returns
 AlertEngine ..> AlertEvent : fires
 AlertListener ..> AlertEvent
+
+%% ===== 실종 신고 정보 (src/sim/, 금진) =====
+class MissingReportGenerator {
+  -optional~SimTime~ emergencyAt_
+  -vector~string~ reasons_
+  +onAlertChanged(AlertEvent)
+  +isActive() bool
+  +build(Trajectory) optional~MissingReport~
+}
+class MissingReport {
+  <<struct>>
+  +SimTime emergencyAt
+  +vector~string~ reasons
+  +SimTime outingStart
+  +LocationPoint lastSeen
+  +vector~LocationPoint~ recent
+  +double walkedM
+  +outingDuration() Seconds
+  +toText() string
+}
+AlertListener <|-- MissingReportGenerator
+MissingReportGenerator ..> MissingReport : creates
+MissingReportGenerator ..> Trajectory : 이번 외출 기록
 ```
 
 ## 그림 2. JNI 다리 + Kotlin 앱 (`app/`)
@@ -213,15 +236,22 @@ class JniAlertListener {
   -jmethodID method_
   +onAlertChanged(AlertEvent)
 }
+class MissingReportGenerator {
+  <<C++>>
+  +build(Trajectory) optional~MissingReport~
+}
 class Session {
   <<C++ JNI>>
   +AlertEngine engine
+  +MissingReportGenerator report
   +JniAlertListener listener
   +optional~LocationPoint~ last
   +vector~string~ lastReasons
 }
 AlertListener <|-- JniAlertListener
+AlertListener <|-- MissingReportGenerator
 Session *-- AlertEngine
+Session *-- MissingReportGenerator
 Session *-- JniAlertListener
 
 %% ===== Kotlin 엔진 창구 (engine/, 지후) =====
@@ -232,6 +262,7 @@ class WanderEngine {
   +resolve()
   +setKnownPlaces(List~KnownPlace~)
   +learn(List~String~) String
+  +missingReport() MissingReport?
   +lastReasons() List~String~
   +strategyName: String
   +level: Int
@@ -259,9 +290,22 @@ class TrackPoint {
   +y: Double
   +minuteOfDay: Int
   +hhmm: String
+  +dateTime: LocalDateTime
   +distanceFromHome: Double
   +toCsvLine() String
 }
+class MissingReport {
+  <<Kotlin data class>>
+  +text: String
+  +emergencyAt: String
+  +outingStart: String
+  +reasons: List~String~
+  +recent: List~TrackPoint~
+  +lastSeen: TrackPoint
+  +outingMinutes: Int
+}
+WanderEngine ..> MissingReport : JNI 결과
+MissingReport *-- TrackPoint
 class MockTrackParser {
   <<Kotlin object>>
   +parse(lines) List~TrackPoint~
@@ -271,6 +315,7 @@ class MockDataRepository {
   <<Kotlin>>
   +readDay(path) List~TrackPoint~
   +normalDays() List~List~TrackPoint~~
+  +normalDayTexts() List~String~
   +usualRoutes(days) List~List~TrackPoint~~
 }
 class MockLandmarks {

@@ -197,9 +197,10 @@ fun AdwdNavHost(
             )
         }
         composable(Routes.G_MISSING) {
-            val cur = state.current
-            // 최근 위치 기록: 오늘 경로에서 10분 간격으로 최근 4개
-            val recent = state.track.filter { it.time.substring(15, 16) == "0" }.takeLast(4).reversed()
+            // 실종 신고 정보: C++ MissingReportGenerator 결과 (긴급일 때). 없으면(데모 수동 전환 등) 재생 중인 기록으로 대신
+            val report = state.missingReport
+            val cur = report?.lastSeen ?: state.current
+            val recent = (report?.recent ?: state.track.filter { it.time.substring(15, 16) == "0" }.takeLast(4).reversed())
                 .map { it.hhmm to coordLabel(it.x, it.y) }
             MissingReportScreen(
                 onBack = { nav.popBackStack() },
@@ -207,6 +208,11 @@ fun AdwdNavHost(
                 lastSeenTime = cur?.hhmm ?: "-",
                 lastSeenPlace = cur?.let { coordLabel(it.x, it.y) + " (모의 좌표)" } ?: "위치 기록 없음",
                 recent = recent,
+                summary = report?.let {
+                    "긴급 판단 ${it.emergencyAt.substring(11, 16)} · 외출 시작 ${it.outingStart.substring(11, 16)} (${it.outingMinutes}분째)"
+                },
+                reasons = report?.reasons.orEmpty(),
+                copyText = report?.text,
                 mapContent = {
                     MapPanel(MapPanelMode.LAST_SEEN, currentOuting(state.track), Modifier.fillMaxSize(), current = cur)
                 },
@@ -272,6 +278,7 @@ fun AdwdNavHost(
                     onOpenDemo = { nav.navigate(Routes.SIM) },
                     linkCode = state.myLinkCode ?: LinkCode(DemoSeed.LINK_CODE).spaced,
                     onLogout = { vm.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } },
+                    simNow = state.simNow,
                 )
             } else {
                 ElderGuideScreen(level = state.level)

@@ -116,9 +116,9 @@ app/src/main/java/com/adwd/app/
 | 판단 이유 | `ui/state/AlertHistory.kt` | **완료.** 엔진 경보 이벤트를 기록으로 쌓아 05-1 알림 목록·06 경보 상세에 실제 판단 이유·시간순 기록을 표시 |
 | 초기 장소 기반 판단 | `data/Place.kt`, `AdwdViewModel` | **완료.** 보호자가 넣은 장소(집 제외)를 `WanderEngine.setKnownPlaces` → `AlertEngine::setKnownPlaces`로 넘김 |
 | 장소 모델 | `data/Place.kt`, `data/PlaceRepository.kt` | **완료.** 좌표는 엔진과 같은 미터(집 = 0,0). 지도 비율 변환은 `ui/model/PlaceUi.kt` |
-| 모의 위치 데이터 | `data/` | **완료.** 정상 30일 + 시나리오 4종 (`data/README.md`). 같은 구역 반복도 콜드 스타트에서 경보가 뜸 (건영 tuning 반영) |
-| 실종 신고 정보 | `screens/guardian/MissingReportScreen.kt` | 지금은 재생 중인 경로로 채움. MissingReportGenerator가 생기면 교체 |
-| 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | 기기 시각 대신 시뮬레이션 시각 |
+| 모의 위치 데이터 | `data/` | **완료.** 정상 30일 + 시나리오 5종 (`data/README.md`). 앱은 엔진을 만들 때마다 정상 30일로 학습 (`WanderEngine.learn`). "가까운 낯선 길"은 학습 후에만 잡힘 |
+| 실종 신고 정보 | `src/sim/MissingReportGenerator`, `engine/MissingReport.kt` | **완료.** 긴급이 되면 C++ 생성기(Observer)가 긴급 시각·이유를 기억하고, 최신 외출 기록으로 마지막 위치·최근 기록·신고 문장을 만들어 07 화면과 "정보 복사"에 사용 |
+| 시뮬레이션 시계 | `screens/elder/ElderHomeScreen.kt` | **완료.** 데모 재생 중에는 재생 중인 모의데이터의 날짜·시각(`state.simNow`), 재생 전에는 기기 시각 |
 | 길 안내 | `screens/elder/ElderGuideScreen.kt` | `GuideStep`(방향, 남은 거리, 힌트) 넣기 |
 | 사용자 및 연결 모델 | `data/AccountSession.kt` 외, `LoginScreen`, `SignupScreen`, `GuardianLinkScreen`, `SettingsScreen` | **완료.** 서버 없이 기기 안 저장(SharedPreferences): 앱을 껐다 켜도 계정·연결·장소·설정이 남고, 직접 로그아웃하기 전엔 로그인 유지. 가입하면 바로 역할 선택·동의(03)로. 데모 계정 `guardian01` / `elder_kim` (비밀번호 `1234`), 연결 코드 `482173` |
 

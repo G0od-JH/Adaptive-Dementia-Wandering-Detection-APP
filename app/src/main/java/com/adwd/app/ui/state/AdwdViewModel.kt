@@ -13,6 +13,7 @@ import com.adwd.app.data.PrefsStore
 import com.adwd.app.data.SignUpResult
 import com.adwd.app.data.UserRole
 import com.adwd.app.engine.AlertCallback
+import com.adwd.app.engine.MissingReport
 import com.adwd.app.engine.WanderEngine
 import com.adwd.app.sim.HOME_RADIUS_M
 import com.adwd.app.sim.MockDataRepository
@@ -51,6 +52,8 @@ enum class SimScenario(val label: String, val file: String) {
     ROUTE_DEVIATION("경로 이탈", "scenario/route_deviation_2026-10-31.csv"),
     NIGHT_OUTING("심야 외출", "scenario/night_outing_2026-10-31.csv"),
     REPEATED_AREA("같은 구역 반복", "scenario/repetitive_loop_2026-10-31.csv"),
+    /** 집에서 1km 안쪽이지만 평소 안 다니는 길. 학습 전 기준(1km)으로는 못 잡고, 학습 후 경로 이탈로 잡힘 */
+    UNFAMILIAR_NEARBY("가까운 낯선 길", "scenario/unfamiliar_nearby_2026-10-31.csv"),
 }
 
 const val FALLBACK_DATA_FILE = "sample/2026-11-24.csv"
@@ -82,11 +85,15 @@ data class AdwdUiState(
     val isPlaying: Boolean = true,
     val simDay: Int = 1,
     val simTime: String = "00:00",
+    /** 시뮬레이션 시계: 재생 중인 모의데이터의 날짜·시각 (1점 = 1분). 데이터를 읽기 전에는 null → 화면은 기기 시각 */
+    val simNow: java.time.LocalDateTime? = null,
     // 지도 패널: 오늘 지나온 위치 + 현재 위치 (모의데이터 좌표, m, 집 = 0,0)
     val track: List<TrackPoint> = emptyList(),
     val current: TrackPoint? = null,
     /** 지도에 깔아 둘 평소 동선 (data/normal 정상 생활의 외출들). 엔진 학습과는 별개 */
     val usualRoutes: List<List<TrackPoint>> = emptyList(),
+    /** 07 실종 신고 정보 (C++ MissingReportGenerator). 3단계 긴급일 때만 있고, 위치가 들어올 때마다 최신으로 갱신 */
+    val missingReport: MissingReport? = null,
     /** 데모 패널 판단 로그 (최근 것이 위). 숫자 = 경보 단계 */
     val log: List<Pair<String, Int>> = emptyList(),
     /** "C++ 엔진 · 콜드 스타트" 같은 연결 상태 표시 */
@@ -176,9 +183,10 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
 
     /** 3단계 긴급에서 보호자가 "괜찮아요"를 눌렀을 때 (보호자 수동 해제 → 엔진 resolve) */
     fun dismissAlert() {
-        val e = engine
-        if (e != null) {
-            viewModelScope.launch(Dispatchers.Default) { synchronized(this@AdwdViewModel) { e.resolve() } }
+        if (engine != null) {
+            // 그 사이 시나리오를 바꿔 엔진이 새로 만들어졌을 수 있으니, 잠금 안에서 지금 엔진을 다시 읽는다
+            viewModelScope.launch(Dispatchers.Default) { synchronized(this@AdwdViewModel) { engine?.resolve() } }
+            _state.update { it.copy(missingReport = null) }
         } else {
             onAlertChanged(AlertLevel.NORMAL, _state.value.reason)
         }
@@ -286,8 +294,9 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
             val status = engine?.let { "C++ 엔진 연결됨 · ${it.strategyName}$learned" } ?: "C++ 엔진 없음 (NDK 빌드 확인) · 지도만 재생"
             _state.update {
                 it.copy(
-                    level = AlertLevel.NORMAL, track = emptyList(), current = null, log = emptyList(),
-                    simTime = loaded.firstOrNull()?.hhmm ?: "00:00", engineStatus = status, usingFallbackData = fallback,
+                    level = AlertLevel.NORMAL, track = emptyList(), current = null, log = emptyList(), missingReport = null,
+                    simTime = loaded.firstOrNull()?.hhmm ?: "00:00", simNow = loaded.firstOrNull()?.dateTime,
+                    engineStatus = status, usingFallbackData = fallback,
                 )
             }
             if (_state.value.isPlaying) startPlayback()
@@ -326,11 +335,12 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
         playJob?.cancel()
         playJob = viewModelScope.launch(Dispatchers.Default) {
             while (isActive) {
-                val step = synchronized(this@AdwdViewModel) {
+                val (step, report) = synchronized(this@AdwdViewModel) {
                     if (index >= points.size) null else {
                         val p = points[index++]
-                        engine?.update(p)
-                        p
+                        val level = engine?.update(p)
+                        // 긴급이면 지금까지의 외출 기록으로 실종 신고 정보 갱신 (C++ MissingReportGenerator)
+                        p to (if (level == AlertLevel.EMERGENCY.step) engine?.missingReport() else null)
                     }
                 } ?: break
                 val prev = _state.value.current
@@ -338,7 +348,7 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
                     addLog(if (step.distanceFromHome > HOME_RADIUS_M) "${step.hhmm} 외출 시작" else "${step.hhmm} 귀가 · 외출 기록 초기화", 0)
                 }
                 _state.update { st ->
-                    st.copy(track = st.track + step, current = step, simTime = step.hhmm)
+                    st.copy(track = st.track + step, current = step, simTime = step.hhmm, simNow = step.dateTime, missingReport = report)
                 }
                 delay(1000L / _state.value.speed.pointsPerSec)
             }

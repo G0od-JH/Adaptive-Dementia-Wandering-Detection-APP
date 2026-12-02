@@ -154,6 +154,20 @@ def scenario_normal_long_walk(date, rng):
     return d
 
 
+def scenario_unfamiliar_nearby(date, rng):
+    """1km 안쪽 낯선 길: 집 앞 길을 평소보다 더 동쪽으로 지나쳐 낯선 동네로 들어가 헤매다 돌아옴 (집에서 최대 약 940m)
+    - 평소 동선: 집 앞 동서 길(x -350~400), 공원·마트·경로당 가는 길과 돌아오는 길
+      (경로당에서 돌아올 때 북쪽 y=600 길과 집 앞 x=0 길을 지나므로, 집 북쪽은 낯선 길이 아님)
+    - 집에서 1km를 안 넘음 → 학습 전(콜드 스타트) 기준 "집에서 1km"에는 안 걸림
+    - 평소 동선에서 300m 넘게 벗어난 채 40분 넘게 머묾 (벤치 30분) → 학습 후에는 경로 이탈로 긴급까지 가야 함
+    - 평소 외출 시간대(10시) 출발, 같은 길을 되밟지 않음, 전체 외출 약 80분 → 시간대·반복·긴 외출 규칙에는 안 걸리게"""
+    d = Day(date, rng)
+    out = [HOME, (800.0, 0.0), (800.0, 500.0)]                              # 집 앞 길을 지나쳐 동쪽 끝까지, 북쪽으로
+    back = [(800.0, 500.0), (600.0, 500.0), (600.0, 100.0), (0.0, 100.0), HOME]  # 다른 골목으로 돌아 한 블록 위 길로 귀가
+    d.outing((10, 5), walk(out) + stay(out[-1], 30) + walk(back))          # 낯선 곳 벤치에 30분 앉아 있음
+    return d
+
+
 def write(path, day):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -179,6 +193,7 @@ def main():
         write(f"{out}/scenario/night_outing_2026-10-31.csv", scenario_night_outing(datetime(2026, 10, 31), rng))
         write(f"{out}/scenario/repetitive_loop_2026-10-31.csv", scenario_repetitive_loop(datetime(2026, 10, 31), rng))
         write(f"{out}/scenario/normal_long_walk_2026-10-31.csv", scenario_normal_long_walk(datetime(2026, 10, 31), rng))
+        write(f"{out}/scenario/unfamiliar_nearby_2026-10-31.csv", scenario_unfamiliar_nearby(datetime(2026, 10, 31), rng))
     else:
         print(__doc__)
         sys.exit(1)

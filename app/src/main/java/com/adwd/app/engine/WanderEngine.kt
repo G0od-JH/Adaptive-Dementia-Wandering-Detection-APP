@@ -74,6 +74,17 @@ class WanderEngine(callback: AlertCallback) : AutoCloseable {
     private external fun nativeLastReasons(handle: Long): Array<String>
     private external fun nativeResolve(handle: Long)
     private external fun nativeSetKnownPlaces(handle: Long, names: Array<String>, xs: DoubleArray, ys: DoubleArray)
+    /**
+     * 실종 신고 정보 (C++ MissingReportGenerator). 3단계 긴급일 때만 있고, 아니면 null.
+     * 부를 때마다 그 시점의 최신 외출 기록으로 만든다.
+     */
+    fun missingReport(): MissingReport? {
+        check(handle != 0L) { "이미 닫힌 엔진" }
+        return nativeMissingReport(handle)?.let(MissingReport::fromNative)
+    }
+
+    private external fun nativeMissingReport(handle: Long): Array<String>?
+
     private external fun nativeLearn(handle: Long, dayCsvTexts: Array<String>): String
     private external fun nativeStrategyName(handle: Long): String
     private external fun nativeLevel(handle: Long): Int
