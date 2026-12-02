@@ -12,12 +12,19 @@ class MockDataRepository(private val assets: AssetManager) {
     fun readDay(path: String): List<TrackPoint> =
         assets.open(path).bufferedReader(Charsets.UTF_8).useLines { MockTrackParser.parse(it) }
 
+    /** 정상 생활 30일 파일 이름. 날짜순 */
+    private fun normalFiles(): List<String> =
+        (assets.list(NORMAL_DIR) ?: emptyArray()).filter { it.endsWith(".csv") }.sorted()
+
     /** 정상 생활 30일. 날짜순, 하루 = 위치 1440개 */
-    fun normalDays(): List<List<TrackPoint>> =
-        (assets.list(NORMAL_DIR) ?: emptyArray())
-            .filter { it.endsWith(".csv") }
-            .sorted()
-            .map { readDay("$NORMAL_DIR/$it") }
+    fun normalDays(): List<List<TrackPoint>> = normalFiles().map { readDay("$NORMAL_DIR/$it") }
+
+    /**
+     * 엔진 학습용: 정상 생활 30일의 CSV 파일 내용 그대로 (헤더 줄 포함). 날짜순.
+     * [com.adwd.app.engine.WanderEngine.learn]에 넘기면 C++ FrequencyPatternLearner가 읽는다.
+     */
+    fun normalDayTexts(): List<String> =
+        normalFiles().map { name -> assets.open("$NORMAL_DIR/$name").bufferedReader(Charsets.UTF_8).use { it.readText() } }
 
     /** 지도에 그릴 평소 동선: 최근 [days]일의 외출들 */
     fun usualRoutes(days: Int = USUAL_ROUTE_DAYS): List<List<TrackPoint>> =
