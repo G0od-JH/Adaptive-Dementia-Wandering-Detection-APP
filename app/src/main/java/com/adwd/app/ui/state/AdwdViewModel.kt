@@ -51,6 +51,8 @@ enum class SimScenario(val label: String, val file: String) {
     ROUTE_DEVIATION("경로 이탈", "scenario/route_deviation_2026-10-31.csv"),
     NIGHT_OUTING("심야 외출", "scenario/night_outing_2026-10-31.csv"),
     REPEATED_AREA("같은 구역 반복", "scenario/repetitive_loop_2026-10-31.csv"),
+    /** 집에서 1km 안쪽이지만 평소 안 다니는 길. 학습 전 기준(1km)으로는 못 잡고, 학습 후 경로 이탈로 잡힘 */
+    UNFAMILIAR_NEARBY("가까운 낯선 길", "scenario/unfamiliar_nearby_2026-10-31.csv"),
 }
 
 const val FALLBACK_DATA_FILE = "sample/2026-11-24.csv"
