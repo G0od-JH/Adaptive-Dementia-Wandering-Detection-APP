@@ -69,15 +69,18 @@ fun ElderHomeScreen(
     linkCode: String = FakeData.linkCodeSpaced,
     /** 숨은 로그아웃 (시각 5번 탭 → 확인) */
     onLogout: () -> Unit = {},
+    /** 시뮬레이션 시계 (데모 재생 시각). null이면 기기 시각 */
+    simNow: LocalDateTime? = null,
 ) {
     val context = LocalContext.current
     // 시각 연속 탭 횟수 (TAP_WINDOW_MS 안에 이어서 눌러야 셈)
     var taps by remember { mutableStateOf(0) }
     var lastTapAt by remember { mutableStateOf(0L) }
     var askLogout by remember { mutableStateOf(false) }
-    // TODO(코드A): 시뮬레이션 시계를 따르도록 교체. 지금은 기기 시각.
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) { while (true) { delay(10_000); now = LocalDateTime.now() } }
+    // 시뮬레이션 시계(데모 재생 시각)가 있으면 그것, 없으면 기기 시각
+    var deviceNow by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(10_000); deviceNow = LocalDateTime.now() } }
+    val now = simNow ?: deviceNow
     val date = now.format(DateTimeFormatter.ofPattern("M월 d일 EEEE", Locale.KOREAN))
     val time = now.format(DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN))
 

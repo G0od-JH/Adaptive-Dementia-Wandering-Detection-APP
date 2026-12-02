@@ -1,5 +1,6 @@
 package com.adwd.app.sim
 
+import java.time.LocalDateTime
 import kotlin.math.hypot
 
 /**
@@ -19,6 +20,9 @@ data class TrackPoint(
 
     /** "07:05" */
     val hhmm: String get() = time.substring(11, 16)
+
+    /** 시뮬레이션 시계용 날짜·시각 (데모 재생 시각 = 지금 재생 중인 점의 시각) */
+    val dateTime: LocalDateTime get() = LocalDateTime.parse(time)
 
     val distanceFromHome: Double get() = hypot(x, y)
 

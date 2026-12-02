@@ -42,8 +42,7 @@ import com.adwd.app.ui.theme.AdwdType
 /**
  * 07 실종 신고 정보 (3단계 긴급).
  * 개인정보(사진, 인상착의)는 넣지 않고 마지막 위치와 최근 위치 기록만 보여준다.
- * 앱에서는 재생 중인 모의데이터의 마지막 위치·최근 기록을 넣는다 (AdwdNavHost).
- * TODO(코드A): MissingReportGenerator가 생기면 그 결과로 교체
+ * 앱에서는 C++ MissingReportGenerator가 만든 실종 신고 정보(state.missingReport)를 넣는다 (AdwdNavHost).
  */
 @Composable
 fun MissingReportScreen(
@@ -53,6 +52,12 @@ fun MissingReportScreen(
     lastSeenTime: String = "14:58",
     lastSeenPlace: String = "○○동 큰길 버스정류장 부근 (모의 좌표)",
     recent: List<Pair<String, String>> = FakeData.recentPlaces,
+    /** "긴급 판단 07:55 · 외출 시작 07:05 (50분째)" 같은 한 줄 요약. 없으면 안 보임 */
+    summary: String? = null,
+    /** 긴급이 된 판단 이유 */
+    reasons: List<String> = emptyList(),
+    /** "정보 복사"에 넣을 문장. 없으면 화면의 위치 기록으로 만든다 */
+    copyText: String? = null,
     /** 지도 자리 (코드A 지도 패널) */
     mapContent: @Composable () -> Unit = { MockMap(MapVariant.LAST_SEEN, Modifier.fillMaxSize()) },
 ) {
@@ -72,6 +77,11 @@ fun MissingReportScreen(
             Icon(level.icon, contentDescription = null, tint = level.onColor, modifier = Modifier.size(34.dp))
             Spacer(Modifier.width(12.dp))
             Text("${level.title} · 연락 안 됨", style = AdwdType.TitleScreen.copy(fontSize = 21.sp), color = level.onColor)
+        }
+        if (summary != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(summary, style = AdwdType.BodySmallStrong, color = AdwdColors.Purple)
+            reasons.forEach { r -> Text("· $r", style = AdwdType.Caption, color = AdwdColors.Slate) }
         }
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -109,7 +119,7 @@ fun MissingReportScreen(
                 "정보 복사", icon = AdwdIcons.Share, height = 54.dp,
                 textStyle = AdwdType.ButtonText.copy(fontSize = 16.sp),
                 onClick = {
-                    val text = buildString {
+                    val text = copyText ?: buildString {
                         appendLine("[ADWD 실종 신고 정보]")
                         appendLine("마지막 확인 위치 ($lastSeenTime): $lastSeenPlace")
                         recent.forEach { (t, p) -> appendLine("$t $p") }

@@ -20,6 +20,7 @@
 #include "model/LocationPoint.h"
 #include "pattern/FrequencyPatternLearner.h"
 #include "pattern/PatternProfile.h"
+#include "sim/MissingReportGenerator.h"
 
 namespace {
 
@@ -68,9 +69,11 @@ private:
 struct Session {
     Session(JNIEnv* env, jobject callback)
         : engine(wander::PatternProfile::coldStart()), listener(env, callback) {
+        engine.addListener(&report);    // 신고 정보 생성기를 먼저: Kotlin 콜백이 불릴 때 이미 긴급 상태를 알고 있게
         engine.addListener(&listener);
     }
     wander::AlertEngine engine;
+    wander::MissingReportGenerator report;  // 실종 신고 정보 (코드A 금진)
     JniAlertListener listener;
     std::optional<wander::LocationPoint> last;
     std::vector<std::string> lastReasons;
@@ -97,6 +100,7 @@ Java_com_adwd_app_engine_WanderEngine_nativeDestroy(JNIEnv* env, jobject /*thiz*
     Session* s = session(handle);
     if (!s) return;
     s->engine.removeListener(&s->listener);  // 규칙: 리스너가 먼저 없어지면 removeListener 먼저
+    s->engine.removeListener(&s->report);
     s->listener.release(env);
     delete s;
 }
@@ -202,6 +206,22 @@ Java_com_adwd_app_engine_WanderEngine_nativeStrategyName(JNIEnv* env, jobject /*
 JNIEXPORT jint JNICALL
 Java_com_adwd_app_engine_WanderEngine_nativeLevel(JNIEnv* /*env*/, jobject /*thiz*/, jlong handle) {
     return static_cast<jint>(session(handle)->engine.level());
+}
+
+// 실종 신고 정보 (코드A 금진). 긴급이 아니면 null.
+// 지금 외출 기록(engine.currentOuting)으로 만들어서 긴급 뒤에 움직인 위치까지 반영된다.
+// 돌려주는 배열: [0] 신고 문장, [1] 긴급 판단 시각, [2] 외출 시작 시각, [3] 판단 이유(줄바꿈으로 구분),
+//               [4~] 최근 위치 기록 CSV 줄 "시각,x,y" (최신순, 첫 줄 = 마지막 확인 위치)
+JNIEXPORT jobjectArray JNICALL
+Java_com_adwd_app_engine_WanderEngine_nativeMissingReport(JNIEnv* env, jobject /*thiz*/, jlong handle) {
+    Session* s = session(handle);
+    auto r = s->report.build(s->engine.currentOuting());
+    if (!r) return nullptr;
+    std::string reasons;
+    for (const auto& reason : r->reasons) reasons += (reasons.empty() ? "" : "\n") + reason;
+    std::vector<std::string> items{r->toText(), r->emergencyAt.toString(), r->outingStart.toString(), reasons};
+    for (const auto& p : r->recent) items.push_back(p.toCsv());
+    return toJavaStrings(env, items);
 }
 
 }  // extern "C"

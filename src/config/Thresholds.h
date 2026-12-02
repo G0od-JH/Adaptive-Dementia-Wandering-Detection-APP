@@ -47,4 +47,8 @@ constexpr Seconds kMinOutingDuration = minutes(5);     // 이보다 짧은 외�
 constexpr double kTypicalOutingPercentile = 0.9;
 constexpr Seconds kDefaultOutingDuration = hours(1);   // 외출 기록이 없을 때 평소 외출 길이
 
+// 실종 신고 정보 (MissingReportGenerator, 코드A)
+constexpr Seconds kReportRecentInterval = minutes(10);  // 최근 위치 기록 간격
+constexpr int kReportRecentCount = 4;                    // 최근 위치 기록 개수 (마지막 위치 포함)
+
 }  // namespace wander::thresholds
