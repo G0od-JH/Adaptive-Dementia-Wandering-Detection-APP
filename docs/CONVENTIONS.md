@@ -33,6 +33,7 @@
     rule/            Rule + 규칙 5개                                           (건영)
     strategy/        DetectionStrategy, ColdStart / LearnedPattern            (건영)
     alert/           AlertState 4개, AlertEngine, AlertListener, Judgement    (건영)
+    sim/             MissingReport, MissingReportGenerator (실종 신고 정보)    (금진)
     main.cpp         콘솔 진입점
   tests/             C++ 테스트 *_test.cpp (자동 등록)
   app/src/main/
@@ -40,10 +41,11 @@
     java/com/adwd/app/
       engine/        WanderEngine, AlertCallback, KnownPlace (JNI 창구)        (지후)
       sim/           TrackPoint, MockTrackParser, MockDataRepository, MockLandmarks (금진)
+                     (engine/MissingReport.kt: C++ 실종 신고 정보의 Kotlin 결과    (금진))
       data/          계정·연동·장소·설정 모델 + 저장소                          (민규)
       ui/            화면 14개, AdwdViewModel, 경보 기록(AlertHistory), 지도 패널(MapPanel = 금진) (지후)
   app/src/test/      Kotlin 단위 테스트 (data 모델)                             (민규)
-  data/              모의데이터 CSV: normal/ 30일, scenario/ 4종, sample/       (금진)
+  data/              모의데이터 CSV: normal/ 30일, scenario/ 5종, sample/       (금진)
   tools/gen_mock.py  모의데이터 생성기                                          (금진)
   docs/              클래스 다이어그램, 이 문서                                  (민규)
   README.md          실행 방법·구조                                             (현서)
