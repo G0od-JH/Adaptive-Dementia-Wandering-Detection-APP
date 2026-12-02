@@ -137,6 +137,12 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
 
     private val mockData = MockDataRepository(app.assets)
 
+    /**
+     * 엔진 학습용 정상 생활 30일 CSV (data/normal). 처음 한 번만 읽어 두고,
+     * 시나리오를 바꿔 엔진을 새로 만들 때마다 이걸로 다시 학습시킨다 (안 그러면 새 엔진은 콜드 스타트).
+     */
+    @Volatile private var learnDays: List<String>? = null
+
     /** 계정·연동·장소·설정·로그인 상태 (민규 데이터 모델). 기기 안(SharedPreferences)에 저장 */
     private val session = AccountSession.open(PrefsStore(app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)))
 
@@ -265,15 +271,19 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
                     mockData.readDay(FALLBACK_DATA_FILE) to true
                 }
             }
+            // 새 엔진을 만들고 정상 30일로 학습 (C++ 계산이라 화면 스레드 밖에서)
+            val days = withContext(Dispatchers.IO) { loadLearnDays() }
+            val newEngine = withContext(Dispatchers.Default) { createLearnedEngine(days) }
             _state.update { it.copy(alertHistory = AlertHistory.closeOpen(it.alertHistory, "데모 재생을 다시 시작해서 끝남")) }
             synchronized(this@AdwdViewModel) {
                 engine?.close()
-                engine = if (WanderEngine.isAvailable) WanderEngine(engineCallback) else null
+                engine = newEngine
                 engine?.setKnownPlaces(knownPlaces())
                 points = loaded
                 index = 0
             }
-            val status = engine?.let { "C++ 엔진 연결됨 · ${it.strategyName}" } ?: "C++ 엔진 없음 (NDK 빌드 확인) · 지도만 재생"
+            val learned = if (days.isEmpty()) "" else " · 정상 ${days.size}일 학습"
+            val status = engine?.let { "C++ 엔진 연결됨 · ${it.strategyName}$learned" } ?: "C++ 엔진 없음 (NDK 빌드 확인) · 지도만 재생"
             _state.update {
                 it.copy(
                     level = AlertLevel.NORMAL, track = emptyList(), current = null, log = emptyList(),
@@ -282,6 +292,34 @@ class AdwdViewModel(app: Application) : AndroidViewModel(app), AlertUiListener {
             }
             if (_state.value.isPlaying) startPlayback()
         }
+    }
+
+    /** 학습용 정상 30일 CSV. 한 번 읽으면 보관. 못 읽으면 빈 목록 (엔진은 콜드 스타트로 동작) */
+    private fun loadLearnDays(): List<String> {
+        learnDays?.let { return it }
+        val days = try {
+            mockData.normalDayTexts()
+        } catch (e: IOException) {
+            Log.e(TAG, "학습용 정상 생활 기록(data/normal)을 못 읽음 → 콜드 스타트로 동작", e)
+            emptyList()
+        }
+        learnDays = days
+        return days
+    }
+
+    /** 엔진을 만들고 정상 생활 기록으로 학습. NDK 라이브러리가 없으면 null */
+    private fun createLearnedEngine(days: List<String>): WanderEngine? {
+        if (!WanderEngine.isAvailable) return null
+        val e = WanderEngine(engineCallback)
+        if (days.isNotEmpty()) {
+            try {
+                val strategy = e.learn(days)
+                Log.i(TAG, "정상 ${days.size}일 학습 → $strategy")
+            } catch (ex: IllegalArgumentException) {
+                Log.e(TAG, "학습 데이터 형식 오류 → 콜드 스타트로 동작", ex)
+            }
+        }
+        return e
     }
 
     private fun startPlayback() {
