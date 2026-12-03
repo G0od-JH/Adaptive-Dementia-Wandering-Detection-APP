@@ -1,4 +1,4 @@
-# 클래스 다이어그램 (12/2 기준 main + 경보 기록 PR #8 + 데이터 모델 PR #7, 민규)
+# 클래스 다이어그램 (12/3 기준 main, PR #1~#11, 민규)
 
 > 구조: 판단은 **C++ 엔진**(레포 루트 `src/`, namespace `wander`), 화면은 **Kotlin 안드로이드 앱**(`app/`). 둘은 **JNI**로 연결.
 > 그림 1 = C++ 엔진, 그림 2 = JNI 다리 + Kotlin 앱. 노션에 붙일 땐 `/code` 블록 언어를 **Mermaid**로.
@@ -156,6 +156,7 @@ class AlertEngine {
   +setStrategy(unique_ptr~DetectionStrategy~)
   +addListener(AlertListener*)
   +removeListener(AlertListener*)
+  +currentOuting() Trajectory
 }
 class Judgement {
   <<struct>>
@@ -368,6 +369,8 @@ class AdwdUiState {
   +places: List~Place~
   +alertSettings: AlertSettings
   +alertHistory: List~EngineAlert~
+  +missingReport: MissingReport?
+  +simNow: LocalDateTime?
 }
 class EngineAlert {
   <<Kotlin data class>>
@@ -567,8 +570,8 @@ SettingsRepository ..> AlertSettings
 | DetectionStrategy | 규칙들 | `vector<unique_ptr<Rule>>` |
 | AlertEngine | 리스너 | `AlertListener*` **소유 X** → 리스너가 먼저 사라지면 `removeListener` 먼저 (JNI `nativeDestroy`가 지킴) |
 | AlertEngine | 등록 장소 | `vector<KnownPlace>` 값으로 보관, `setProfile` 때 새 프로필에 다시 붙임 |
-| JNI Session | AlertEngine, JniAlertListener | 값으로 가짐. Kotlin `WanderEngine`은 Session 주소(`handle`)만 들고 `close()`에서 지움 |
-| AdwdViewModel | WanderEngine, AccountSession | 시나리오 바꿀 때마다 엔진 새로 만들고 등록 장소 다시 넘김 |
+| JNI Session | AlertEngine, JniAlertListener, MissingReportGenerator | 값으로 가짐. 리스너 둘 다 엔진에 등록. Kotlin `WanderEngine`은 Session 주소(`handle`)만 들고 `close()`에서 지움 |
+| AdwdViewModel | WanderEngine, AccountSession | 시나리오 바꿀 때마다 엔진 새로 만들고 정상 30일로 학습(`learn`), 등록 장소 다시 넘김 |
 | AccountSession | 저장소 4개 | 인터페이스로만 앎. 지금은 `Local…` 구현 + `PrefsStore`(기기 안 SharedPreferences) |
 | 그 외 (LocationPoint, Trajectory, PatternProfile, 결과 struct, Kotlin data class) | | 값으로 복사 / `const&`로 전달 / 불변 |
 
@@ -581,13 +584,14 @@ SettingsRepository ..> AlertSettings
 | `src/pattern` | PatternProfile, KnownPlace, PatternLearner, FrequencyPatternLearner | 인터페이스 민규, 학습기 건영 |
 | `src/rule` | Rule + 규칙 5개 | 뼈대 민규, 구현 건영 |
 | `src/strategy` | DetectionStrategy, ColdStart / LearnedPattern | 민규 → 규칙 구성 건영 |
-| `src/alert` | AlertState 4개, AlertEngine, AlertListener, AlertEvent, Judgement | 초안 민규 → 건영 (경보 끄기 3종) |
+| `src/alert` | AlertState 4개, AlertEngine, AlertListener, AlertEvent, Judgement | 초안 민규 → 건영 (보호자 해제 `resolve`) |
+| `src/sim` | MissingReportGenerator, MissingReport (실종 신고 정보) | 금진 |
 | `app/src/main/cpp` | wander_jni.cpp (Session, JniAlertListener) | 지후 (`setKnownPlaces` 다리는 민규) |
-| `app/.../engine` | WanderEngine, AlertCallback, KnownPlace | 지후 |
+| `app/.../engine` | WanderEngine, AlertCallback, KnownPlace, MissingReport | 지후 (`learn` 건영, `MissingReport` 금진) |
 | `app/.../sim`, `ui/components/MapPanel` | TrackPoint, MockTrackParser, MockDataRepository, MockLandmarks, MapPanel, MapViewport | 금진 |
 | `app/.../data` | AccountSession, UserAccount, Place, LinkCode, AlertSettings, 저장소 4개 | 민규 |
 | `app/.../ui` | AdwdViewModel, Compose 화면 14개(피그마 19프레임), AlertHistory, PlaceUi(장소 아이콘·지도 좌표) | 지후 (PlaceUi 민규) |
-| `data/`, `tools/gen_mock.py` | 모의데이터 CSV (정상 30일 + 시나리오 4종) | 금진 |
+| `data/`, `tools/gen_mock.py` | 모의데이터 CSV (정상 30일 + 시나리오 5종) | 금진 |
 
 ## 패턴 대응 (보고서·발표용)
 
@@ -596,7 +600,7 @@ SettingsRepository ..> AlertSettings
 | 상속·다형성 | `Rule` ← 규칙 5개 (`virtual evaluate`) | 새 규칙을 추가해도 엔진 코드는 안 바뀜 |
 | Strategy | `DetectionStrategy` ← ColdStart / LearnedPattern | 학습 7일 미만이면 집·등록 장소 1km + 심야 + 반복 배회, 이후 학습 기준으로 자동 전환 |
 | State | `AlertState` ← 4단계 | 단계별 전이 규칙을 각 클래스가 가짐 (if문 덩어리 제거) |
-| Observer | `AlertEngine` → `AlertListener` ← `JniAlertListener` → Kotlin `AlertCallback` | 엔진은 화면을 모름. 앱은 구독만 함 |
+| Observer | `AlertEngine` → `AlertListener` ← `JniAlertListener` → Kotlin `AlertCallback`, ← `MissingReportGenerator` | 엔진은 화면도 신고 정보도 모름. 구독자만 늘리면 기능 추가 (실종 신고 정보를 넣을 때 엔진 코드 0줄 수정) |
 | 인터페이스 분리 | `AccountRepository` 등 ← `Local…`, `KeyValueStore` ← `PrefsStore` / `MemoryStore` | 화면은 저장 방식을 모름. 테스트는 메모리, 앱은 기기 저장, 나중에 서버 저장으로 바꿔도 화면 코드는 그대로 |
 | 캡슐화·불변 | `UserAccount.passwordHash`(private), `LocationPoint`·`PatternProfile`·Kotlin data class | 비밀번호 원문 없음, 값이 생긴 뒤 안 바뀜 |
 
